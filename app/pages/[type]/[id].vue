@@ -110,6 +110,13 @@ const frame = computed(() => {
   }
 })
 
+// WebKitGTK plays video through whatever GStreamer plugins the distribution
+// installed, and on Arch the demuxers and decoders are only optdepends of
+// webkit2gtk — with none of them every codec YouTube serves answers no, and the
+// embed loads and stays black. So such a webview gets the browser straight away.
+const embeddable = ['video/mp4; codecs="avc1.4d401f"', 'video/webm; codecs="vp9"']
+  .some(t => window.MediaSource?.isTypeSupported(t))
+
 // Escape hatch: YouTube refuses to embed some titles, and the dialog just shows
 // its "unavailable" card. Opens in the OS browser under Tauri, a tab under `bun dev`.
 async function openTrailer() {
@@ -294,7 +301,7 @@ const playLabel = computed(() => [
                 :prepend-icon="mdiYoutube"
                 :size="mobile ? 'default' : 'large'"
                 variant="tonal"
-                @click="trailer = true"
+                @click="embeddable ? trailer = true : openTrailer()"
               >
                 {{ $t('Trailer') }}
               </v-btn>
