@@ -1,6 +1,7 @@
 // TMDB v3 — https://developer.themoviedb.org/reference/intro/getting-started
 // The token in TMDB_API is the v4 "API Read Access Token" (sent as a Bearer).
 
+import { mapLimit } from './profiles'
 import { images, offlineTitles, online, shelve, shelved } from './shelf'
 
 export type MediaType = 'movie' | 'tv'
@@ -426,7 +427,7 @@ interface RawDetail extends TmdbItem {
   credits?: { cast: RawCredit[], crew: RawCredit[] }
   videos?: { results: RawVideo[] }
   images?: { logos: RawImage[] }
-  release_dates?: { results: { iso_3166_1: string, release_dates: { certification: string }[] }[] }
+  release_dates?: { results: { iso_3166_1: string, release_dates: { certification: string, type: number, release_date: string }[] }[] }
   content_ratings?: { results: { iso_3166_1: string, rating: string }[] }
   external_ids?: { imdb_id?: string | null }
   belongs_to_collection?: { id: number, name: string } | null
@@ -439,6 +440,20 @@ function certificationOf(raw: Pick<RawDetail, 'release_dates' | 'content_ratings
   if (dates)
     return dates.release_dates.find(d => d.certification && d.certification !== 'NR')?.certification ?? ''
   return raw.content_ratings?.results.find(r => r.iso_3166_1 === 'US' && r.rating && r.rating !== 'NR')?.rating ?? ''
+}
+
+const releases = new Map<string, Promise<RawDetail['release_dates']>>()
+
+/** A film's release dates in every country, kept for the session — a failure isn't. */
+function releaseDates(id: number | string) {
+  const key = String(id)
+  let dates = releases.get(key)
+  if (!dates) {
+    dates = tmdb<RawDetail['release_dates']>(`/movie/${id}/release_dates`)
+    dates.catch(() => releases.delete(key))
+    releases.set(key, dates)
+  }
+  return dates
 }
 
 const ratings = new Map<string, Promise<string>>()
@@ -454,7 +469,7 @@ export function ratingOf(type: MediaType, id: number | string): Promise<string> 
   let rating = ratings.get(key)
   if (!rating) {
     rating = (type === 'movie'
-      ? tmdb<RawDetail['release_dates']>(`/movie/${id}/release_dates`).then(r => certificationOf({ release_dates: r }))
+      ? releaseDates(id).then(r => certificationOf({ release_dates: r }))
       : tmdb<RawDetail['content_ratings']>(`/tv/${id}/content_ratings`).then(r => certificationOf({ content_ratings: r })))
       .catch(() => {
         ratings.delete(key)
@@ -463,6 +478,38 @@ export function ratingOf(type: MediaType, id: number | string): Promise<string> 
     ratings.set(key, rating)
   }
   return rating
+}
+
+/** TMDB's release types a copy can be made from: digital, physical, TV. */
+const AT_HOME = new Set([4, 5, 6])
+
+/**
+ * The films of a list that can be watched at home yet — out digitally, on disc
+ * or on TV somewhere, which is when a source can have a copy. One still only in
+ * cinemas, or not out at all, is left out; a show passes untouched.
+ *
+ * A date still ahead needs no request. A recent one costs one, kept for the
+ * session. Past six months a film passes on its date alone: TMDB's home-release
+ * entries thin out with age (Logan's Run has none), and a film that old is out
+ * whether TMDB wrote it down or not. A lookup that fails keeps the film — a
+ * dropped request shouldn't hide anything.
+ */
+export async function outAtHome(items: TmdbItem[], type?: MediaType, now = Date.now(), lookup = releaseDates): Promise<TmdbItem[]> {
+  const today = new Date(now).toISOString().slice(0, 10)
+  const settled = new Date(now - 180 * 864e5).toISOString().slice(0, 10)
+  const keep = await mapLimit(items, 8, async item => {
+    if ((item.media_type ?? type) !== 'movie')
+      return true
+    const date = item.release_date
+    if (!date || date > today)
+      return false
+    if (date < settled)
+      return true
+    const dates = await lookup(item.id).catch(() => null)
+    return !dates || dates.results.some(country =>
+      country.release_dates.some(d => AT_HOME.has(d.type) && d.release_date.slice(0, 10) <= today))
+  })
+  return items.filter((_, i) => keep[i])
 }
 
 function trailerOf(raw: RawDetail) {

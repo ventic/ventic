@@ -19,6 +19,8 @@ export interface FeedRequest {
    * so "anime" there is every result that turns out to be one.
    */
   keepKind?: 'anime'
+  /** Only films that can be watched at home yet — see `outAtHome`. */
+  keepReleased?: boolean
 }
 
 /**
@@ -73,8 +75,12 @@ export function useMediaFeed(request: MaybeRefOrGetter<FeedRequest | null>) {
       // TMDB rejects page > 500 whatever total_pages claims.
       totalPages.value = Math.min(data.total_pages, 500)
 
+      const results = request_.keepReleased ? await outAtHome(data.results, request_.type) : data.results
+      if (mine !== generation)
+        return
+
       let fresh: Media[] = []
-      for (const result of data.results) {
+      for (const result of results) {
         const media = toMedia(result, request_.type)
         if (!media || seen.has(titleKey(media.type, media.id)))
           continue
@@ -94,7 +100,7 @@ export function useMediaFeed(request: MaybeRefOrGetter<FeedRequest | null>) {
       if (mine !== generation)
         return
       items.value.push(...fresh)
-      const filtered = request_.keepGenre != null || !!request_.keepKind
+      const filtered = request_.keepGenre != null || !!request_.keepKind || !!request_.keepReleased
       misses = fresh.length || !filtered ? 0 : misses + 1
     }
     catch (e) {

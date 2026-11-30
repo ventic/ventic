@@ -8,6 +8,7 @@ import { invoke } from '@tauri-apps/api/core'
  * someone else runs, and adding one is the user's decision to make.
  */
 const settings = useSettingsStore()
+const ui = useUiStore()
 
 const url = ref('')
 const error = ref('')
@@ -338,6 +339,21 @@ async function toggleStremio(on: unknown) {
       <p class="text-body-small opacity-70">
         {{ $t('A copy much smaller than others of the same resolution, or with too few seeders to keep up, is ranked one tier lower: it is a 1080p in name only.') }}
       </p>
+    </settings-section>
+
+    <settings-section
+      :title="$t('Films not out yet')"
+      :hint="$t('A film still only in cinemas, or not out at all, has no copy for a source to find.')"
+      :keywords="$t('unreleased, upcoming, coming soon, cinema, theatre, theater, release date, digital release, Blu-ray')"
+    >
+      <v-switch
+        v-model="ui.hideUnreleased"
+        color="primary"
+        density="comfortable"
+        hide-details
+        :label="$t('Hide films not out to watch at home')"
+        :description="$t('Leaves them off Home and the Movies page until they come out digitally, on disc or on TV. Upcoming and In cinemas still list them, and search still finds them.')"
+      />
     </settings-section>
 
     <settings-section

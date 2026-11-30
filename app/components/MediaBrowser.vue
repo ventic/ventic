@@ -46,8 +46,11 @@ function day(offset = 0) {
 // filters the fetched pages itself. Week rather than day — the day window is too
 // volatile to be worth a control.
 const request = computed(() => {
+  // Upcoming and In cinemas are asking for exactly what this leaves out.
+  const keepReleased = ui.hideUnreleased && isMovie && !['upcoming', 'now_playing'].includes(category.value)
+
   if (isTrending.value)
-    return { path: `/trending/${props.type}/week`, type: props.type, keepGenre: genre.value ?? undefined }
+    return { path: `/trending/${props.type}/week`, type: props.type, keepGenre: genre.value ?? undefined, keepReleased }
 
   // Sorting only accepts the release-date field; filtering a show by when it
   // airs needs air_date, which is a different field than first_air_date.
@@ -68,6 +71,7 @@ const request = computed(() => {
   return {
     path: `/discover/${props.type}`,
     type: props.type,
+    keepReleased,
     params: {
       include_adult: false,
       // A child's rating ceiling, and the NSFW anime for anyone who hasn't asked for it.

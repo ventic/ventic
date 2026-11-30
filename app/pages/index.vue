@@ -12,10 +12,14 @@ const { smAndDown } = useDisplay()
 // its rating allows instead.
 const { data: trending } = useAsyncData(
   'home-trending',
-  () => profiles.current.kids
-    ? tmdb<TmdbPage>('/discover/movie', { sort_by: 'popularity.desc', ...profiles.discover('movie') })
-    : tmdb<TmdbPage>('/trending/all/day'),
-  { lazy: true, transform: page => page.results.flatMap(item => toMedia(item, 'movie') ?? []) },
+  async () => {
+    const page = await (profiles.current.kids
+      ? tmdb<TmdbPage>('/discover/movie', { sort_by: 'popularity.desc', ...profiles.discover('movie') })
+      : tmdb<TmdbPage>('/trending/all/day'))
+    const results = ui.hideUnreleased ? await outAtHome(page.results, 'movie') : page.results
+    return results.flatMap(item => toMedia(item, 'movie') ?? [])
+  },
+  { lazy: true, watch: [() => ui.hideUnreleased] },
 )
 
 /**
@@ -63,7 +67,7 @@ function step(by: number) {
 // with no filters: the most popular "show" on TMDB was an erotic anime short.
 const rows = computed(() => (['movie', 'tv'] as const).map(type => ({
   title: type === 'movie' ? $t('Popular movies') : $t('Popular shows'),
-  request: { path: `/discover/${type}`, type, params: { sort_by: 'popularity.desc', ...profiles.discover(type) } },
+  request: { path: `/discover/${type}`, type, keepReleased: ui.hideUnreleased && type === 'movie', params: { sort_by: 'popularity.desc', ...profiles.discover(type) } },
 })))
 
 /**

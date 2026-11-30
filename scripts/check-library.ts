@@ -6,7 +6,7 @@ import type { Media } from '../app/utils/tmdb'
 import assert from 'node:assert'
 import { applyBackup, backupSummary, makeBackup, readBackup } from '../app/utils/backup'
 import { arrange, continuing, finished, fraction, kindOf, nextEpisode, parseKey, placeholder, playedTitles, progressKey, randomEpisode, remainingText, resumable, sameSeasons, showEntries, showIndex, slim, UNKNOWN_TITLE, watchBar, watchedInSeason } from '../app/utils/library'
-import { mediaLink } from '../app/utils/tmdb'
+import { mediaLink, outAtHome } from '../app/utils/tmdb'
 
 // `mediaLink` runs its path through Nuxt's auto-imported `localePath`, which
 // does not exist out here either — see ./i18n-stub for the same idea. The app
@@ -486,5 +486,32 @@ assert.deepEqual(arrange(mixed, { ...view, sort: 'year' }).map(m => m.id), [12, 
 assert.deepEqual(arrange(mixed, { ...view, sort: 'rating' }).map(m => m.id), [11, 12, 10], 'best first')
 // A title TMDB has no release date for sorts last rather than to the top.
 assert.deepEqual(arrange([...mixed, card(13, { year: '' })], { ...view, sort: 'year' }).map(m => m.id), [12, 11, 10, 13])
+
+// The browse pages leave out what no source could have a copy of yet.
+{
+  const now = Date.parse('2026-11-30T12:00:00Z')
+  const asked: number[] = []
+  const releases: Record<number, [type: number, date: string][]> = {
+    1: [[3, '2026-11-18'], [4, '2027-01-20']], // in cinemas, digital in January
+    2: [[3, '2026-09-01'], [4, '2026-10-20T00:00:00.000Z']], // out digitally
+  }
+  const lookup = async (id: number | string) => {
+    asked.push(Number(id))
+    if (!(Number(id) in releases))
+      throw new Error('offline')
+    return { results: [{ iso_3166_1: 'US', release_dates: releases[Number(id)]!.map(([type, release_date]) => ({ certification: '', type, release_date })) }] }
+  }
+  const kept = await outAtHome([
+    { id: 1, release_date: '2026-11-18' },
+    { id: 2, release_date: '2026-09-01' },
+    { id: 3, release_date: '2026-12-16' }, // not out at all
+    { id: 4, release_date: '1976-06-23' }, // old, and TMDB has no home release for it
+    { id: 5, release_date: '' },
+    { id: 6, release_date: '2026-10-01' }, // lookup fails
+    { id: 7, media_type: 'tv', first_air_date: '2027-03-01' },
+  ], 'movie', now, lookup)
+  assert.deepEqual(kept.map(m => m.id), [2, 4, 6, 7])
+  assert.deepEqual(asked.sort(), [1, 2, 6], 'asked TMDB about a film its date already settled')
+}
 
 console.log('check-library: ok')
