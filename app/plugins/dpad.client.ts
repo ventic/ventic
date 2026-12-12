@@ -37,13 +37,30 @@ const ACTIONABLE = 'a[href], button, input, select, textarea'
  */
 const MODAL = '.v-overlay--active:not(.v-tooltip)'
 
-/** A sidebar — the app's, or a section list like Settings' — which sits beside the page. */
-const DRAWER = '.v-navigation-drawer'
+/** A sidebar — the app's, the television's rail, or a section list like Settings' — which sits beside the page. */
+const DRAWER = '.v-navigation-drawer, [data-dpad-drawer]'
+
+/**
+ * A region that remembers where a remote was in it — a row of posters, the
+ * home page's panel, a sidebar, a page. See `arrival`.
+ */
+const ZONE = '[data-dpad-zone], [data-dpad-start]'
 
 export default defineNuxtPlugin(nuxtApp => {
   const router = useRouter()
   const html = document.documentElement
   let dpad = false
+  /** Rows slide under a focus that stays put, and pages centre — see `show`. */
+  const tv = isTv() === true
+
+  /** The last element focused inside each zone, for `arrival`. */
+  const lastIn = new WeakMap<Element, HTMLElement>()
+  document.addEventListener('focusin', e => {
+    if (!(e.target instanceof HTMLElement))
+      return
+    for (let z = e.target.closest(ZONE); z; z = z.parentElement?.closest(ZONE) ?? null)
+      lastIn.set(z, e.target)
+  })
 
   /**
    * Where each scroller is heading, and the frame loop taking it there.
@@ -279,6 +296,12 @@ export default defineNuxtPlugin(nuxtApp => {
     // three seconds and then flew 2000px in half of one. Easing toward a moving
     // target has no standstill in it, which is what `glide` does instead.
     let box = settled(el, memo).box
+    // On a television a page is scrolled to the row, not to the poster: it is
+    // the row's title that says where you are, and centring the poster alone
+    // left it under the top edge. Only where the row fits — a grid is one zone
+    // the height of the whole page, and there the poster is what's centred.
+    const zone = tv ? el.closest('[data-dpad-zone]') : null
+    let area = zone && settled(zone as HTMLElement, memo).box
     for (let p = el.parentElement; p; p = p.parentElement) {
       const style = getComputedStyle(p)
       const down = /auto|scroll/.test(style.overflowY) && p.scrollHeight > p.clientHeight
@@ -292,8 +315,19 @@ export default defineNuxtPlugin(nuxtApp => {
       const r = shift(p.getBoundingClientRect(), own.dx, own.dy)
       const left = r.left + p.clientLeft
       const top = r.top + p.clientTop
-      const dy = down ? nearest(box.top, box.bottom, top + padding(style, 'Top'), top + p.clientHeight - padding(style, 'Bottom')) : 0
-      const dx = across ? nearest(box.left, box.right, left + padding(style, 'Left'), left + p.clientWidth - padding(style, 'Right')) : 0
+      const near = top + padding(style, 'Top')
+      const far = top + p.clientHeight - padding(style, 'Bottom')
+      const start = left + padding(style, 'Left')
+      const end = left + p.clientWidth - padding(style, 'Right')
+      const row = area && zone!.contains(p) ? null : area
+      const v = row && row.bottom - row.top <= far - near ? row : box
+      const dy = down ? (tv ? centred(v.top, v.bottom, near, far) : nearest(box.top, box.bottom, near, far)) : 0
+      // A row of posters keeps the focused one where its first one sits: the
+      // row slides and the focus stays put, which is what every television
+      // home screen does — rather than the focus walking to the far edge and
+      // the row then creeping after it a card at a time.
+      const pinned = tv && p.hasAttribute('data-dpad-align')
+      const dx = !across ? 0 : pinned ? (style.direction === 'rtl' ? box.right - end : box.left - start) : nearest(box.left, box.right, start, end)
       if (!dx && !dy)
         continue
 
@@ -303,7 +337,66 @@ export default defineNuxtPlugin(nuxtApp => {
       const at = resting(p)
       const to = glide(p, { top: at.top + dy, left: at.left + dx })
       box = shift(box, at.left - to.left, at.top - to.top)
+      if (area && !zone!.contains(p))
+        area = shift(area, at.left - to.left, at.top - to.top)
     }
+  }
+
+  /** Whether any of `el` can be seen once every scroll of ours has landed. */
+  function visible(el: HTMLElement, memo: Map<Element, Clips>) {
+    const { box, boxes } = settled(el, memo)
+    const c = clipped(box, boxes)
+    return c.right - c.left > 1 && c.bottom - c.top > 1
+  }
+
+  /**
+   * Where a press that crosses into a zone lands: where the remote last was in
+   * it, if that is still there to be seen, rather than whatever happens to be
+   * nearest. Up from one row and back down again returns to the poster you
+   * left, not the one under wherever the row above was scrolled to; right out
+   * of the sidebar returns to the page exactly where you were; and a sidebar
+   * marked `current` is entered on the page that is open, not on whichever
+   * link sits level with the card you left from — which is how every TV home
+   * screen behaves, and what the geometry alone could never do.
+   *
+   * The outermost zone the press is entering decides, so that coming back to
+   * the page from the sidebar is the page's memory, not the row's.
+   */
+  function arrival(picked: HTMLElement, from: HTMLElement, list: HTMLElement[], memo: Map<Element, Clips>) {
+    const entering: Element[] = []
+    for (let z = picked.closest(ZONE); z && !z.contains(from); z = z.parentElement?.closest(ZONE) ?? null)
+      entering.unshift(z)
+    for (const zone of entering) {
+      // The last, not the first: a sidebar's logo links home too, and on Home
+      // it is the first thing in the drawer to say it is the page that's open.
+      const current = zone.getAttribute('data-dpad-zone') === 'current' ? [...zone.querySelectorAll<HTMLElement>('[aria-current="page"]')].pop() : null
+      for (const want of [current, lastIn.get(zone), leading(zone, list, memo)]) {
+        if (want && want.isConnected && list.includes(want) && visible(want, memo))
+          return want
+      }
+    }
+    return picked
+  }
+
+  /**
+   * A row never visited is entered at the poster in its first slot — where a
+   * pinned row keeps its focus anyway (`show`). The one under wherever the
+   * press came from was the other choice, and pinning it slid the whole row
+   * along by however many cards that was, on the press that only meant "down".
+   */
+  function leading(zone: Element, list: HTMLElement[], memo: Map<Element, Clips>) {
+    const row = tv && zone.matches('[data-dpad-align]') ? zone : null
+    // Mostly in view, not merely touching it: a pinned row shows the last few
+    // pixels of the card before its first slot.
+    return row
+      ? list.find(el => {
+          if (!row.contains(el))
+            return false
+          const { box, boxes } = settled(el, memo)
+          const c = clipped(box, boxes)
+          return c.right - c.left >= (box.right - box.left) / 2
+        })
+      : null
   }
 
   function onScreen(r: Box) {
@@ -394,7 +487,7 @@ export default defineNuxtPlugin(nuxtApp => {
     if (region && !region.contains(list[at]!))
       return false
 
-    show(list[at]!, memo)
+    show(arrival(list[at]!, from, list, memo), memo)
     return true
   }
 

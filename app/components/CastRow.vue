@@ -19,13 +19,13 @@ const reserve = computed(() => `${ui.castWidth}px ${Math.round(ui.castWidth * 1.
       v-for="person in people"
       :key="person.id"
       :to="personLink(person.id)"
-      class="group block shrink-0 select-none outline-none"
+      class="tile group block shrink-0 select-none outline-none"
       :style="{ width: `${ui.castWidth}px` }"
     >
       <!-- Same 2:3 frame as a poster card — profileUrl's w185 is 185x278.
            object-top: a headshot is framed at the top, and a 2:3 crop of a
            portrait otherwise takes the chin off. -->
-      <div class="relative aspect-2/3 overflow-hidden rounded-xl bg-surface-container [&_img]:object-top">
+      <div class="tile-frame relative aspect-2/3 overflow-hidden rounded-xl bg-surface-container [&_img]:object-top">
         <media-poster
           :src="profileUrl(person.profile, ui.profileSize)"
           :alt="person.name"
@@ -35,7 +35,7 @@ const reserve = computed(() => `${ui.castWidth}px ${Math.round(ui.castWidth * 1.
         />
         <!-- Drawn inside the frame, like a card's: the row is a scroller and
              clips anything outside it, so the first face would lose its ring. -->
-        <div class="pointer-events-none absolute inset-0 rounded-xl opacity-0 ring-2 ring-inset ring-primary transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100" />
+        <div class="tile-ring" />
       </div>
       <div v-tooltip:top="person.name" class="truncate pt-2 text-label-medium">
         {{ person.name }}

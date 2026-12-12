@@ -26,8 +26,10 @@ const fresh = computed(() => props.media.type === 'tv' && calendar.isNew(props.m
 // Vuetify components each — mounting them per card is what made switching
 // layouts stutter. Only the hovered card pays for them.
 //
-// Focus counts as hover: a remote has no pointer, and the overlay is what tells
-// you which card you're on.
+// Hover only, not focus. Its buttons are pointer extras a remote can't reach
+// (tabindex="-1"), and mounting them was most of what a d-pad press cost: 96ms
+// of Vue work per move along a row on the test TV, in a press that had 16ms to
+// spend. Which card a remote is on is `.tile`'s focus style in layers.css.
 const hover = ref(false)
 
 // The browse pages hold hundreds of cards and a TV's GPU repaints all of them,
@@ -67,17 +69,16 @@ const reserve = computed(() => `${ui.cardWidth}px ${Math.round(ui.cardWidth * 1.
 <template>
   <nuxt-link
     :to="to ?? mediaLink(media)"
-    class="group block select-none outline-none"
+    class="tile group block select-none outline-none"
     @mouseenter="hover = true; ui.preview(media)"
     @mouseleave="hover = false"
-    @focus="hover = true; ui.hover(media)"
-    @blur="hover = false"
+    @focus="ui.preview(media)"
     @contextmenu.prevent="ui.menuFor = media"
   >
     <!-- The frame: it owns the aspect ratio and clips the zoom to the rounded
          corners. Deliberately plain — no containment and no transform, so the
          badges and the ring below are never inside either. -->
-    <div class="relative aspect-2/3 overflow-hidden rounded-xl bg-surface-container">
+    <div class="tile-frame relative aspect-2/3 overflow-hidden rounded-xl bg-surface-container">
       <media-poster
         :src="posterUrl(media.poster, ui.posterSize)"
         :alt="media.title"
@@ -176,7 +177,7 @@ const reserve = computed(() => `${ui.cardWidth}px ${Math.round(ui.cardWidth * 1.
       <!-- The highlight is drawn *inside* the poster. An outside ring sits
            beyond the card's box, where the scroll container it lives in clips
            it — the top row of a grid and the first card of a row lose it. -->
-      <div class="pointer-events-none absolute inset-0 rounded-xl opacity-0 ring-2 ring-inset ring-primary transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100" />
+      <div class="tile-ring" />
     </div>
 
     <div v-if="detail" class="pt-2">

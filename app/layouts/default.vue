@@ -1,14 +1,17 @@
 <script setup lang="ts">
 // Below `md` the sidebar gives way to a bar along the bottom (AppNav), which is
 // where a thumb is and what every phone app does; the sidebar stays a sidebar
-// on anything wider, a television included.
+// on anything wider. A television gets neither: its rail (TvNav) carries the
+// app bar's search and buttons as well, so a remote leaves the page one way.
 const { mobile } = useDisplay()
+const tv = isTv() === true
 </script>
 
 <template>
   <v-app>
     <app-background />
-    <app-drawer v-if="!mobile" />
+    <tv-nav v-if="tv" />
+    <app-drawer v-else-if="!mobile" />
 
     <!-- Here and not in app.vue, which would also cover the player: `watch.vue`
          is the one page with `layout: false`, so mounting the dialog in a layout
@@ -26,8 +29,10 @@ const { mobile } = useDisplay()
            content is pulled in off the system bars. With the bar along the
            bottom, that bar is what clears the gesture pill, so the column
            itself only insets the top. -->
-      <div class="flex h-full flex-col" :class="mobile ? 'pt-[var(--safe-top)]' : 'safe-inset'">
-        <app-bar />
+      <!-- On a television the page starts beside the rail's icons, and a little
+           way down from the top edge now that no app bar is holding it there. -->
+      <div class="flex h-full flex-col" :class="tv ? 'ps-20 pt-4' : mobile ? 'pt-[var(--safe-top)]' : 'safe-inset'">
+        <app-bar v-if="!tv" />
         <offline-banner />
         <!-- data-dpad-start: where a remote picks up focus after a navigation,
              so it lands on the page instead of the toolbar above it. -->

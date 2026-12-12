@@ -194,7 +194,10 @@ const playLabel = computed(() => [
     </div>
 
     <template v-else>
-      <section class="px-4 pb-8 pt-4 md:px-6">
+      <!-- data-dpad-zone: up out of the rows below comes back to the button it
+           left, and a television scrolls the whole of this back into view on
+           the way — poster and title, not just the row of buttons. -->
+      <section data-dpad-zone class="px-4 pb-8 pt-4 md:px-6">
         <div class="media-hero">
           <div class="media-hero-poster">
             <media-poster :src="posterUrl(media?.poster, 'w500')" :alt="media?.title" />

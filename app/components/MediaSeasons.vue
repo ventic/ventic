@@ -57,10 +57,10 @@ function markEarlier() {
       v-for="season in seasons"
       :key="season.number"
       :to="seasonLink(showId, season.number)"
-      class="group block shrink-0 select-none outline-none"
+      class="tile group block shrink-0 select-none outline-none"
       :style="{ width: ui.rowCard }"
     >
-      <div class="relative aspect-2/3 overflow-hidden rounded-xl bg-surface-container">
+      <div class="tile-frame relative aspect-2/3 overflow-hidden rounded-xl bg-surface-container">
         <media-poster :src="posterUrl(season.poster ?? poster, ui.posterSize)" :alt="season.name" />
 
         <!-- Shape as well as colour, like a card's: at 10 feet a tinted bar is
@@ -74,7 +74,7 @@ function markEarlier() {
 
         <!-- Inside the poster, like MediaCard's: an outside ring is clipped by
              the row's own scroll container. -->
-        <div class="pointer-events-none absolute inset-0 rounded-xl opacity-0 ring-2 ring-inset ring-primary transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100" />
+        <div class="tile-ring" />
       </div>
 
       <div class="truncate pt-2 text-title-small">

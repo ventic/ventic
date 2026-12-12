@@ -21,7 +21,7 @@ function play() {
        side they left it about two characters wide. -->
   <nuxt-link
     :to="episodeLink(showId, season, episode.number)"
-    class="group flex flex-wrap items-start gap-x-3 gap-y-1 rounded-xl bg-surface-container/30 p-2 outline-none transition-colors hover:bg-surface-container-high/70 focus-visible:ring-2 focus-visible:ring-primary"
+    class="group flex flex-wrap items-start gap-x-3 gap-y-1 rounded-xl bg-surface-container/30 p-2 outline-none transition-colors hover:bg-surface-container-high/70 focus-visible:bg-surface-container-high/70 focus-visible:ring-3 focus-visible:ring-on-surface"
   >
     <div class="relative aspect-video w-28 shrink-0 overflow-hidden rounded-lg sm:w-44">
       <media-poster :src="stillUrl(episode.still)" :alt="episode.name" />

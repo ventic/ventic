@@ -6,9 +6,12 @@ import { mdiArrowLeft } from '@mdi/js'
 </script>
 
 <template>
+  <!-- data-dpad-zone="current": a remote coming in from the page lands on the
+       section that is open (plugins/dpad.client.ts). -->
   <v-navigation-drawer
     :width="228"
     permanent
+    data-dpad-zone="current"
     class="panel border-none"
   >
     <nuxt-link :to="localePath('/')" class="flex items-center gap-3 px-4 py-5">

@@ -39,6 +39,7 @@ const library = computed(() => [
        which, and a television hides every tooltip (layers.css) — so on the set
        the collapsed sidebar was eight unlabelled pictures. -->
   <v-navigation-drawer
+    data-dpad-zone="current"
     :rail="ui.rail"
     :rail-width="80"
     :width="236"

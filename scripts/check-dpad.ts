@@ -5,7 +5,7 @@ import type { Box } from '../app/utils/dpad'
 // half of the remote — BACK, which is Kotlin's to catch and the page's to answer.
 import assert from 'node:assert'
 import { readdirSync, readFileSync } from 'node:fs'
-import { arrived, backTarget, clipped, eased, nearest, pickDirection, shift, TOP_LEVEL, within } from '../app/utils/dpad'
+import { arrived, backTarget, centred, clipped, eased, nearest, pickDirection, shift, TOP_LEVEL, within } from '../app/utils/dpad'
 
 function box(left: number, top: number, width: number, height: number): Box {
   return { left, top, right: left + width, bottom: top + height }
@@ -301,6 +301,14 @@ assert.strictEqual(nearest(700, 880, 64, 720), 160, 'one below the fold comes up
 // card would jump its own top clean past the viewport.
 assert.strictEqual(nearest(600, 1600, 64, 720), 536, 'something taller than the window stops at its own top')
 
+// A television centres instead (`centred`): the row in focus sits in the same
+// place every press, with its title above it and the next row showing below,
+// rather than parked against whichever edge it came in by.
+assert.strictEqual(centred(300, 480, 64, 720), 0, 'still nothing for a row already in view')
+assert.strictEqual(centred(700, 880, 0, 720), 430, 'one below the fold comes up to the middle, not to the edge')
+assert.strictEqual(centred(-200, -20, 0, 720), -470, 'and one above comes down to it, title and all')
+assert.strictEqual(centred(600, 1600, 64, 720), 536, 'taller than the room it has: its own top, as nearest')
+
 // The plugin routes through those rather than keeping arithmetic of its own —
 // which is what let the four above be regexes over the source for a release.
 assert.ok(
@@ -369,7 +377,7 @@ assert.equal(backTarget('/movie/603', false, true), 'home', 'nothing behind a de
 assert.equal(backTarget('/movies/', true, true), 'home', 'a trailing slash is the same screen')
 // Every screen the bars link to is one BACK takes home — a new destination
 // added to a bar and not here would retrace history again.
-for (const nav of ['AppDrawer.vue', 'AppNav.vue']) {
+for (const nav of ['AppDrawer.vue', 'AppNav.vue', 'TvNav.vue']) {
   const source = readFileSync(new URL(`../app/components/${nav}`, import.meta.url), 'utf8')
   for (const [, path] of source.matchAll(/localePath\('(\/[^'`]*)'\)/g)) {
     if (path !== '/' && path !== '/profiles' && !path.startsWith('/settings/'))

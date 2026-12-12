@@ -26,9 +26,9 @@ const label = computed(() => [`S${props.airing.season} E${props.airing.episode}`
   <nuxt-link
     v-tooltip:top="label"
     :to="episodeLink(airing.show, airing.season, airing.episode)"
-    class="group block select-none outline-none"
+    class="tile group block select-none outline-none"
   >
-    <div class="relative aspect-2/3 overflow-hidden rounded-xl bg-surface-container">
+    <div class="tile-frame relative aspect-2/3 overflow-hidden rounded-xl bg-surface-container">
       <media-poster
         :src="posterUrl(airing.poster, ui.posterSize)"
         :alt="airing.showName"
@@ -38,7 +38,7 @@ const label = computed(() => [`S${props.airing.season} E${props.airing.episode}`
       <div class="absolute left-1.5 top-1.5 rounded-full bg-black/65 px-1.5 py-0.5 text-label-small text-white tabular-nums">
         S{{ airing.season }} E{{ airing.episode }}
       </div>
-      <div class="pointer-events-none absolute inset-0 rounded-xl opacity-0 ring-2 ring-inset ring-primary transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100" />
+      <div class="tile-ring" />
     </div>
     <div class="pt-2">
       <div class="truncate text-title-small">

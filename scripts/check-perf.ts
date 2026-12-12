@@ -145,6 +145,25 @@ assert.doesNotMatch(
 // mounts — both arrows came up disabled and stayed there until it was dragged.
 assert.match(row, /useResizeObserver\(\[scroller, track\], measure\)/, 'the arrows must re-measure as cards arrive')
 
+// A remote's row is all scroll events and no pointer, so the class toggle above
+// was a restyle of the whole track per press for nobody.
+assert.match(row, /if \(!pointer\)\s+return/, 'only a pointer needs a gliding row out of its way')
+
+// --- Focus: what one d-pad press costs ---
+//
+// Measured on the set, ten presses along a row 150ms apart: 25–35 fps with
+// 11–14 long frames before, 44–51 with 0–3 after. Each of these was most of it.
+
+// Mounting the hover overlay on focus was 96 ms of Vue work per press.
+assert.doesNotMatch(card, /@focus="[^"]*hover = true/, 'focusing a card must not mount its hover overlay')
+
+// Animated, the scale restyled and re-layerized the whole document every frame
+// (36–41 fps against 53–55 snapped), and on the link rather than the frame it
+// restyled four times as much.
+const focused = layers.match(/html\.dpad \.tile:focus \.tile-frame \{[^}]*\}/)?.[0] ?? ''
+assert.match(focused, /transform: scale/, 'a focused card grows its frame')
+assert.doesNotMatch(layers, /\.tile-frame\s*\{[^}]*transition/, 'and snaps: a transform transition runs on the main thread there')
+
 // --- Tooltips: a component each, quadratic in a row, invisible on a TV ---
 //
 // Vuetify's `v-tooltip` mounts a VTooltip per element at mount and on every

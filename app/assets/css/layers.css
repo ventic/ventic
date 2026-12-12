@@ -205,8 +205,7 @@
      style — settings-segment's, and the player's subtitle tabs': a quiet
      container with the chosen one filled in the accent. Vuetify's own is a grey
      pill in an outlined box, which made it the one control of its kind that
-     looked like neither of the other two. The d-pad's ring goes outside the
-     tab, as the player's does: inset, it is the accent drawn on the accent. */
+     looked like neither of the other two. */
   .v-tabs--inset {
     --v-tabs-inset-radius: 8px;
     --v-tabs-slider-background: rgb(var(--v-theme-primary));
@@ -216,10 +215,6 @@
 
   .v-tabs--inset .v-tab--selected {
     color: rgb(var(--v-theme-on-primary));
-  }
-
-  html.dpad .v-tabs--inset .v-tab:focus {
-    outline-offset: 2px;
   }
 
   /* v-main hard-codes a solid background that would hide the backdrop art. */
@@ -283,36 +278,112 @@
     will-change: transform;
   }
 
-  /* A remote has no cursor, so focus has to be as loud as hover is. `.dpad` goes
-     on <html> the first time an arrow key arrives and comes off again when a
-     mouse moves (plugins/dpad.client.ts), so desktop never sees this.
+  /* A card's ring for a pointer: the accent, drawn *inside* the poster. An
+     outside ring sits beyond the card's box, where the scroll container it lives
+     in clips it — the top row of a grid and the first card of a row lose it.
+     Every poster-shaped link (`.tile`) carries one, so all of them answer a
+     remote the same way below. */
+  .tile-ring {
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 2px rgb(var(--v-theme-primary));
+    opacity: 0;
+  }
+
+  /* Faded for a pointer only: a remote's focus snaps, for the reason below. */
+  @media (hover: hover) {
+    .tile-ring {
+      transition: opacity 200ms;
+    }
+
+    .tile:hover .tile-ring {
+      opacity: 1;
+    }
+  }
+
+  /* A remote has no cursor, so focus has to be louder than hover is, and read
+     from across a room. `.dpad` goes on <html> the first time an arrow key
+     arrives and comes off again when a mouse moves (plugins/dpad.client.ts), so
+     a mouse never sees any of this.
+
+     The highlight is the theme's own text colour — white on a dark theme — and
+     never the accent. A red outline was the one thing on screen the eye had to
+     hunt for: thin, the same colour as the Play button and the active page, and
+     gone against a red poster. What a television UI does instead is fill: the
+     focused control turns solid, everything else stays as it was.
 
      `:focus`, not `:focus-visible`: focus moved by script doesn't reliably count
      as visible, and in d-pad mode every focus is. It has to sit in the last
-     layer because `.v-btn` sets `outline: none` in Vuetify's own; the exclusions
-     are the components that draw their own ring, which `outline-none` marks.
-     The inset offset matters — a scroller clips anything drawn outside a card.
+     layer because `.v-btn` sets `outline: none` in Vuetify's own. */
+  html.dpad :is(.v-btn, .v-chip, .v-list-item, .v-tab):focus {
+    background-color: rgb(var(--v-theme-on-surface)) !important;
+    color: rgb(var(--v-theme-surface)) !important;
+    outline: none;
+  }
+
+  /* Vuetify's own focus tint is a wash of the text colour over the fill — the
+     dark text colour, now, over the white — and the inset tabs' sliding pill is
+     the accent drawn over it. Focus wins over both. */
+  html.dpad :is(.v-btn, .v-chip, .v-list-item):focus > :is(.v-btn__overlay, .v-chip__overlay, .v-list-item__overlay),
+  html.dpad .v-tab:focus .v-tab__slider {
+    opacity: 0;
+  }
+
+  /* A card lifts — its poster, not the whole link — and it snaps rather than
+     animates. Both measured on the test TV, moving along a row:
+
+     Scaling the link (poster and title together) cost a quarter of the frame
+     rate and four times the style work, while the same scale on the poster's
+     frame measured the same as no scale at all.
+
+     Animating it cost the rest. Chrome runs the transition on the main thread
+     there, so every frame of it restyles, repaints and re-layerizes the whole
+     page — 30ms a frame on that CPU, under every frame of the row's glide: 40fps
+     with 18 frames over 50ms per eight presses, against 54fps and one with the
+     scale snapping. Promoting the frames first changed nothing. The row's glide
+     is the motion; the focus just lands. */
+  html.dpad .tile:focus .tile-frame {
+    transform: scale(1.06);
+    z-index: 1;
+  }
+
+  html.dpad .tile:focus .tile-ring {
+    opacity: 1;
+    box-shadow:
+      inset 0 0 0 3px #fff,
+      inset 0 0 0 4px rgb(0 0 0 / 0.4);
+  }
+
+  /* Everything else a remote can stand on: a solid ring in the same colour. The
+     exclusions are the components that draw their own (`outline-none`), and the
+     inset offset matters — a scroller clips anything drawn outside a box.
 
      The second selector is Vuetify's slide group (tabs, chip rows), which roves
      the tabindex across its items and parks -1 on the ones that aren't current:
      those are real targets, and the exclusion above would leave the tab a remote
      is standing on with no ring at all. */
-  html.dpad :focus:not([tabindex='-1'], .outline-none),
-  html.dpad .v-slide-group__content > :focus {
-    outline: 2px solid rgb(var(--v-theme-primary));
-    outline-offset: -2px;
+  html.dpad :focus:not([tabindex='-1'], .outline-none, .v-btn, .v-chip, .v-list-item),
+  html.dpad .v-slide-group__content > :focus:not(.v-btn, .v-chip) {
+    outline: 3px solid rgb(var(--v-theme-on-surface));
+    outline-offset: -3px;
   }
 
   /* A text field's focus really lands on the bare <input>, which is a 24px strip
      inside a 56px box — so the ring drew a sliver across the middle of the field
      with the search icon and the clear button outside it. Put it round the field
-     and take it off what's inside. */
-  html.dpad .v-field:focus-within {
-    outline: 2px solid rgb(var(--v-theme-primary));
-    outline-offset: -2px;
+     and take it off what's inside. A switch or a checkbox is the same story: its
+     focus is a 33px input at the start of a row that is mostly label, and the
+     row is what a remote is standing on. */
+  html.dpad .v-field:focus-within,
+  html.dpad .v-selection-control:has(input:focus) {
+    outline: 3px solid rgb(var(--v-theme-on-surface));
+    outline-offset: -3px;
+    border-radius: 12px;
   }
 
-  html.dpad .v-field :focus {
+  html.dpad :is(.v-field, .v-selection-control) :focus {
     outline: none;
   }
 

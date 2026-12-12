@@ -81,8 +81,21 @@ watch(() => props.canLoad, measure, { flush: 'post' })
 const gliding = ref(false)
 const settle = useDebounceFn(() => (gliding.value = false), 140)
 
+/**
+ * Both only on a screen with a pointer to protect. On a television the class
+ * was a style recalc of every card in the row twice per d-pad press — on, and
+ * off again 140ms later — for a cursor that does not exist; and measuring on
+ * every scroll event is a forced layout on every frame of the d-pad's glide.
+ * Nothing measured needs to be known more often than this: the arrows are
+ * hidden there, and the next page is asked for 600px early.
+ */
+const pointer = window.matchMedia('(hover: hover)').matches
+const measureSoon = useThrottleFn(measure, 150, true)
+
 useEventListener(scroller, 'scroll', () => {
-  measure()
+  measureSoon()
+  if (!pointer)
+    return
   gliding.value = true
   settle()
 }, { passive: true })
@@ -139,10 +152,16 @@ function page(direction: 1 | -1) {
          time a page of cards is appended mid-scroll, which is the jerk you feel
          holding Shift — and `page()` already lands where snap wanted to be.
          scroll-px: keeps the focused card off the edge when the d-pad scrolls
-         the row to it. overscroll-x-contain: reaching the end of a row must not
-         hand the rest of the gesture to the page behind it. -->
-    <div ref="scroller" class="overflow-x-auto scroll-px-4 overscroll-x-contain md:scroll-px-6 no-scrollbar">
-      <div ref="track" class="w-max flex gap-4 px-4 pb-1 pt-2 md:px-6" :class="{ 'pointer-events-none': gliding }">
+         the row to it, and data-dpad-align="start" is where it puts it on a
+         television: the row slides under a focus that stays put, rather than
+         the focus walking off to the right edge and the row following it.
+         data-dpad-zone: the row remembers the card a remote was on, so down
+         into it and back up again lands where it left off — the cards, not the
+         title link above them, which is why it is here and not on the section.
+         overscroll-x-contain: reaching the end of a row must not hand the rest
+         of the gesture to the page behind it. -->
+    <div ref="scroller" data-dpad-align="start" data-dpad-zone class="overflow-x-auto scroll-px-4 overscroll-x-contain md:scroll-px-6 no-scrollbar">
+      <div ref="track" class="w-max flex gap-4 px-4 py-3 md:px-6" :class="{ 'pointer-events-none': gliding }">
         <slot />
       </div>
     </div>

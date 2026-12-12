@@ -13,19 +13,19 @@ const bar = computed(() => library.cardBar(props.media))
 const watched = computed(() => library.isWatched(props.media))
 
 // Same reason as MediaCard: the action buttons only exist while hovered, so a
-// 200-row list isn't 600 Vuetify components. Focus counts as hover, so a remote
-// sees the same row it would with a pointer.
+// 200-row list isn't 600 Vuetify components — and not while focused, for the
+// same reason as there: a remote can't reach them, and mounting them was what
+// a d-pad press spent its time on.
 const hover = ref(false)
 </script>
 
 <template>
   <nuxt-link
     :to="mediaLink(media)"
-    class="group flex select-none items-center gap-3 rounded-xl px-3 py-2 outline-none transition-colors odd:bg-surface-container/30 hover:bg-surface-container-high/70 focus-visible:ring-2 focus-visible:ring-primary"
+    class="group flex select-none items-center gap-3 rounded-xl px-3 py-2 outline-none transition-colors odd:bg-surface-container/30 hover:bg-surface-container-high/70 focus-visible:bg-surface-container-high/70 focus-visible:ring-3 focus-visible:ring-on-surface"
     @mouseenter="hover = true; ui.preview(media)"
     @mouseleave="hover = false"
-    @focus="hover = true; ui.hover(media)"
-    @blur="hover = false"
+    @focus="ui.preview(media)"
     @contextmenu.prevent="ui.menuFor = media"
   >
     <div class="relative aspect-2/3 w-14 shrink-0 overflow-hidden rounded-md">

@@ -90,16 +90,32 @@ const kept = computed(() => [...downloads.onDevice].flatMap(title => library.med
  * screen, the next row did not exist when a remote pressed down to it: the
  * press could only scroll the placeholder up, and a second press was needed
  * to land on it — a dead press per row, all the way down Home.
+ *
+ * The page's own scroller is the root, not the viewport. A margin only widens
+ * the root, and the scroller clips a row below it to nothing before the
+ * viewport is ever asked — so with the default root the margin did nothing and
+ * every row still mounted only once it was on screen (seen on the TV: down off
+ * Popular movies scrolled the page instead of landing on Popular shows). A
+ * getter, because `v-intersect` builds its observer on mount, after this ref
+ * is set, while the object itself is read during the render before it.
  */
-const ahead = computed(() => ({ rootMargin: `0px 0px ${rowHeight.value}px 0px` }))
+const page = useTemplateRef<HTMLElement>('page')
+const ahead = computed(() => ({
+  get root() {
+    return page.value
+  },
+  rootMargin: `0px 0px ${rowHeight.value}px 0px`,
+}))
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto pb-10">
+  <div ref="page" class="h-full overflow-y-auto pb-10">
     <!-- The panel is its own picture rather than a hole onto the app backdrop:
          that one is off entirely in two of the three backdrop modes, and a hero
          with nothing behind it is worse than no hero. -->
-    <section v-if="!offline" v-touch="{ left: () => step(1), right: () => step(-1) }" class="relative mx-4 mt-2 h-[42vh] min-h-64 overflow-hidden rounded-2xl bg-black/75 md:mx-6 md:h-[56vh]">
+    <!-- data-dpad-zone: up out of the rows comes back to the button it left,
+         not to whichever one sits above the poster it came from. -->
+    <section v-if="!offline" v-touch="{ left: () => step(1), right: () => step(-1) }" data-dpad-zone class="relative mx-4 mt-2 h-[42vh] min-h-64 overflow-hidden rounded-2xl bg-black/75 md:mx-6 md:h-[56vh]">
       <transition
         enter-active-class="transition-opacity duration-500"
         leave-active-class="transition-opacity duration-500"

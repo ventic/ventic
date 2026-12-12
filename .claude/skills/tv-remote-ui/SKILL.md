@@ -141,8 +141,37 @@ pages get remote support for free as long as they follow the rules below.
   a real close is always followed by a cold start. `bun run check:dpad` holds
   both ends of this.
 - **Focus is visible** whenever `<html>` carries `.dpad`, added on the first
-  arrow key and removed on the first mouse move. The ring lives in the
-  `vuetify-final` layer in `assets/css/layers.css`.
+  arrow key and removed on the first mouse move, and it is two looks, both in
+  the `vuetify-final` layer of `assets/css/layers.css`. A control (button,
+  chip, list item, tab) turns **inverse**, an on-surface fill with surface
+  text, which reads across a room whatever the theme's primary is; the old
+  primary-coloured outline vanished against a red Play button. A picture
+  (`.tile`, with a `.tile-frame` and a `.tile-ring` inside) grows 6% and
+  takes a white inner ring. Anything else gets a 3px on-surface outline.
+- **A card's focus is a snap, not an animation.** A CSS `transform`
+  transition on the frame runs on the main thread on that webview, restyling
+  and re-layerizing the whole document every frame (~30 ms each on the test
+  set): animated, a burst of presses along a row ran at 36–41 fps with 17–19
+  long frames, and snapped at 53–55 with 0–1. Focus must also never mount
+  anything: the hover overlay mounted on `@focus` was 96 ms of Vue work per
+  press, so a card's `@focus` only feeds the backdrop (`ui.preview`).
+- **The TV has a rail, and the page is divided into zones.** On a TV the
+  default layout mounts `TvNav.vue` instead of the app bar and drawer: an
+  icon rail that opens to labels while focus is inside it (`data-dpad-drawer`,
+  so it counts as beside the page). Any element with `data-dpad-zone`
+  remembers the last thing focused in it, and a press that *enters* a zone
+  lands there (`arrival()` in the plugin): up from a row returns to the card
+  you left, not to whichever is geometrically nearest. `data-dpad-zone="current"`
+  enters on its `aria-current="page"` link first, which is how left into the
+  rail or a settings sidebar lands on the page you are on. A zone with
+  `data-dpad-align` (a `ScrollRow`'s track) that was never visited is entered
+  at its first mostly-visible card, never one hanging off the edge.
+- **On a TV rows pin and the page centres.** A scroller with
+  `data-dpad-align="start"` keeps the focused card at its leading edge, so a
+  row moves under a fixed focus position instead of focus wandering to the
+  far edge, and vertical moves centre the focused element's zone (`centred()`
+  in `utils/dpad.ts`) rather than scrolling the least distance. Both are
+  `isTv()` only: a pointer user reads a page, not a focus position.
 
 Run `bun run check:dpad` after touching the geometry.
 
@@ -237,7 +266,8 @@ Run `bun run check:dpad` after touching the geometry.
 
 - **No overscan padding.** Modern Android TV doesn't overscan. Add a safe-area
   inset only if a real set clips the edges.
-- **No focus-scale animation on cards.** The ring plus the existing hover
-  overlay is enough; per-card transforms cost frames on TV silicon.
+- **No focus animation on cards.** The 6% scale snaps (see above): the
+  transition cost a third of the frame rate on the set. Scale the frame, never
+  the whole link, which restyles four times as much.
 - **No spatial-navigation dependency.** `pickDirection` is ~30 lines and the
   polyfills are far larger than what a poster grid needs.

@@ -21,8 +21,8 @@ const favourite = computed(() => library.isChannelFavourite(props.channel.name))
 
 // Same reason MediaCard mounts its overlay only while hovered: a grid holds
 // hundreds of these and the button plus its tooltip is a handful of Vuetify
-// components each. Focus counts as hover — a remote has no pointer, and this is
-// what says which card you are on.
+// components each. Not on focus: a remote can't reach the button, and `.tile`'s
+// focus style is what says which card it is on.
 const hover = ref(false)
 
 // The same reason MediaCard carries it, more so: a playlist is thousands of
@@ -34,14 +34,12 @@ const reserve = computed(() => `${ui.cardWidth}px ${Math.round(ui.cardWidth * 0.
 <template>
   <nuxt-link
     :to="to"
-    class="group block select-none outline-none"
+    class="tile group block select-none outline-none"
     @mouseenter="hover = true"
     @mouseleave="hover = false"
-    @focus="hover = true"
-    @blur="hover = false"
     @contextmenu.prevent="library.toggleChannelFavourite(channel.name)"
   >
-    <div class="relative aspect-video overflow-hidden rounded-xl bg-surface-container">
+    <div class="tile-frame relative aspect-video overflow-hidden rounded-xl bg-surface-container">
       <!-- `contain`: a channel logo is any shape at all, and cropping one is
            how a broadcaster's name gets cut in half. -->
       <media-poster
@@ -89,7 +87,7 @@ const reserve = computed(() => `${ui.cardWidth}px ${Math.round(ui.cardWidth * 0.
         </div>
       </transition>
 
-      <div class="pointer-events-none absolute inset-0 rounded-xl opacity-0 ring-2 ring-inset ring-primary transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100" />
+      <div class="tile-ring" />
     </div>
 
     <div class="pt-2">

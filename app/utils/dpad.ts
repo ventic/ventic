@@ -193,6 +193,27 @@ export function nearest(from: number, to: number, near: number, far: number) {
   return 0
 }
 
+/**
+ * How a television scrolls a page to a box: not at all while the whole of it
+ * is in view, and otherwise far enough to put it in the middle.
+ *
+ * `nearest` parks whatever it scrolls to against the edge it came from, which
+ * on a page of rows is the wrong edge both ways: down put the next row on the
+ * bottom of the screen with nothing below it, and up put a row's posters at
+ * the top with its title scrolled off above them — so walking back up Home,
+ * nothing on screen said which row you were in. Centred, the row in focus sits
+ * in the same place every press, with its title above it and the next one
+ * showing below; the end of the page clamps it, as it does every scroll.
+ * Something taller than the room it has lines its leading edge up instead.
+ */
+export function centred(from: number, to: number, near: number, far: number) {
+  if (from >= near && to <= far)
+    return 0
+  if (to - from > far - near)
+    return from - near
+  return (from + to) / 2 - (near + far) / 2
+}
+
 /** The same box, moved. */
 export function shift(box: Box, dx: number, dy: number): Box {
   return { left: box.left + dx, top: box.top + dy, right: box.right + dx, bottom: box.bottom + dy }

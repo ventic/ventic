@@ -47,11 +47,12 @@ const empty = computed(() => !props.items.length && !props.pending && !props.err
 </script>
 
 <template>
-  <!-- pt-1: the scroller clips at its own edge, and the top row's highlight
-       needs somewhere to sit. scroll-py: keeps the row the d-pad just moved to
+  <!-- pt-3: the scroller clips at its own edge, and a focused card in the top
+       row grows by 4% each way (`.tile` in layers.css), which is where it goes.
+       scroll-py: keeps the row the d-pad just moved to
        clear of the top and bottom edges. A column, so an empty list can centre
        its explanation in the space the grid would have had. -->
-  <div ref="scroller" data-dpad-start class="h-full flex flex-col scroll-py-6 overflow-y-auto px-4 pb-10 pt-1 md:px-6">
+  <div ref="scroller" data-dpad-start class="h-full flex flex-col scroll-py-6 overflow-y-auto px-4 pb-10 pt-3 md:px-6">
     <div v-if="ui.isGrid" class="grid gap-x-4 gap-y-5" :style="{ gridTemplateColumns: ui.gridColumns }">
       <media-card
         v-for="media in items"

@@ -926,6 +926,14 @@ be published:
   to the first section where there is a sidebar to list them. The transfers and
   settings shells keep their own section drawers, so `ui.drawer` still exists
   and the edge swipe only fires where one of those is mounted.
+- **A television has neither; it has a rail.** `isTv()` swaps the app bar and
+  `AppDrawer` for `TvNav.vue`, an icon rail that opens to labels while it holds
+  focus, with search as its first stop (the search page draws its own field on
+  a TV, the bar being gone). That rail and everything else a remote walks is
+  zoned: `data-dpad-zone` remembers where focus was and hands it back on the
+  way in, so up from a row returns to the card it left. Rows pin the
+  focused card to their leading edge and the page centres vertically, on a TV
+  only. The rules and the measurements are in the tv-remote-ui skill.
 - **No slider a remote has to reach.** Every value in Settings that was a
   `v-slider` is a `settings-stepper` — less, the value, more — over a range or
   a short list of stops (`app/utils/steps.ts`), because a 0.02-step slider is
