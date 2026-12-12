@@ -20,13 +20,28 @@ const library = useLibraryStore()
 
 const { data, status, execute } = useEpisodeRatings(() => props.showId, () => props.seasons.map(s => s.number))
 
+/**
+ * Near enough to be built. The cells wait too, not only the fetch: The Simpsons
+ * is 800 of them, built with the page whether anyone scrolled here or not. The
+ * root is the page's scroller, because a margin only widens the root and the
+ * scroller clips this to nothing first (see `ahead` on Home) — with the
+ * viewport as the root the 400px was never more than zero.
+ */
 const root = ref<HTMLElement | null>(null)
+const near = ref(false)
+function scroller() {
+  for (let p = root.value?.parentElement; p; p = p.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(p).overflowY))
+      return p
+  }
+}
 const { stop } = useIntersectionObserver(root, ([entry]) => {
   if (entry?.isIntersecting) {
     stop()
+    near.value = true
     execute()
   }
-}, { rootMargin: '400px' })
+}, { root: scroller, rootMargin: '400px' })
 
 /**
  * Until the ratings arrive, the grid is drawn from the season list the page
@@ -121,7 +136,10 @@ const legend = computed(() => `linear-gradient(to right, ${mix(0)}, ${mix(0.5)},
           <span v-for="n in widest" :key="n" class="w-11 shrink-0 text-center">{{ n }}</span>
         </div>
 
-        <div v-for="season in rows" :key="season.number" class="flex items-center gap-0.5">
+        <!-- A cell is h-9 and a row gap-0.5 under the number row: the grid's
+             own height, so the page is the same length before and after. -->
+        <div v-if="!near" :style="{ height: `${rows.length * 38}px` }" />
+        <div v-for="season in near ? rows : []" :key="season.number" class="flex items-center gap-0.5">
           <span class="w-9 shrink-0 text-label-large opacity-60">S{{ season.number }}</span>
           <a
             v-for="e in season.episodes"

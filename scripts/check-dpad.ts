@@ -235,6 +235,7 @@ assert.ok(
 assert.match(plugin, /closest\('\.v-selection-control'\)/, 'a switch is measured with its label')
 // And the sidebar is beside the page, never below it.
 assert.match(plugin, /beside && el\.closest\(DRAWER\)/, 'up and down from the page never land in the sidebar')
+assert.match(plugin, /vertical \|\| half\(i\) \|\| rowOf\(el\)\?\.contains\(from\)/, 'a card mostly off the end of a row is beside nothing outside that row')
 
 // And the movement is a frame loop easing toward that target, because the
 // platform's cannot be retargeted: a `scrollTo` with a smooth behaviour cancels
@@ -375,6 +376,10 @@ assert.equal(backTarget('/tv/1396/season/2', true, false), 'back')
 assert.equal(backTarget('/tv/1396', true, true), 'back', 'a show is not the TV Shows screen')
 assert.equal(backTarget('/movie/603', false, true), 'home', 'nothing behind a deep link: home, never straight out')
 assert.equal(backTarget('/movies/', true, true), 'home', 'a trailing slash is the same screen')
+// …and on a television, not before the sidebar has been offered: the press
+// that would go home or out first takes focus to the rail (or Settings'
+// sections), wherever it was on the page.
+assert.match(plugin, /if \(tv && where !== 'back'\) \{\s+const side = document\.querySelector<HTMLElement>\(DRAWER\)/, 'BACK on a television opens the sidebar before it leaves a screen')
 // Every screen the bars link to is one BACK takes home — a new destination
 // added to a bar and not here would retrace history again.
 for (const nav of ['AppDrawer.vue', 'AppNav.vue', 'TvNav.vue']) {

@@ -473,6 +473,22 @@ const SUB_TABS = [
 type SubTab = typeof SUB_TABS[number]['value']
 /** Choosing is what the subtitle panel is opened for, so it always opens there. */
 const subTab = ref<SubTab>('language')
+/**
+ * The tab whose rows are on screen, one painted frame behind `subTab`: the tab
+ * row answers a press at once and the rows follow, where before a press showed
+ * nothing until the whole next tab was built. A tab once built is only hidden
+ * until the panel closes (`built`), so going back is free — and it is Language
+ * you go back to, a row and a flag per language, the dearest of the three.
+ */
+const pane = ref<SubTab>('language')
+const built = reactive(new Set<SubTab>(['language']))
+watch(subTab, () => requestAnimationFrame(() => setTimeout(() => {
+  if (pane.value === subTab.value)
+    return
+  pane.value = subTab.value
+  built.add(subTab.value)
+  menuEl.value?.querySelector('[data-menu-list]')?.scrollTo({ top: 0 })
+})))
 
 /**
  * The Appearance tab is up. The line then sits exactly where it will once the
@@ -480,7 +496,7 @@ const subTab = ref<SubTab>('language')
  * while the tab is open — because a position that can only be judged with the
  * panel shut is one being set blind.
  */
-const styling = computed(() => menu.value === 'subs' && subTab.value === 'look')
+const styling = computed(() => menu.value === 'subs' && pane.value === 'look')
 
 /**
  * Where the subtitle line goes. The bottom bar covers the bottom of the picture
@@ -963,6 +979,9 @@ function openMenu(name: Exclude<Menu, ''>) {
     return closeMenu()
   menu.value = name
   subTab.value = 'language'
+  pane.value = 'language'
+  built.clear()
+  built.add('language')
   opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
   refreshTracks()
   if (name === 'subs')
@@ -2680,9 +2699,10 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
           </button>
         </div>
 
-        <!-- Keyed, so a tab opens at its own top rather than at the last one's
-             scroll. -->
-        <div :key="menu + subTab" data-menu-list class="overflow-y-auto p-1.5">
+        <!-- Keyed by panel, so each opens at its own top. The subtitle tabs are
+             not keyed: each is built on its first visit and then only hidden
+             (`pane`, `built`). -->
+        <div :key="menu" data-menu-list class="overflow-y-auto p-1.5">
           <template v-if="menu === 'speed'">
             <button v-for="v in SPEEDS" :key="v" :class="[MENU_ROW, speed === v && 'text-primary']" @click="setSpeed(v)">
               <span>{{ v === 1 ? $t('Normal') : `${v}×` }}</span>
@@ -2763,235 +2783,237 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
             </p>
           </template>
 
-          <!-- Settings → Subtitles with the film behind it: the same store, so a
-               change here is the setting, for this film and every one after. -->
-          <template v-else-if="subTab === 'look'">
-            <div v-for="l in LOOK" :key="l.key" :class="STEP_ROW">
-              <span class="text-label-large opacity-70">{{ l.title() }}</span>
-              <settings-stepper v-model="settings.subs[l.key]" v-bind="SUBTITLE_STEPS[l.key]" :format="l.format" />
-            </div>
-            <div :class="STEP_ROW">
-              <span class="text-label-large opacity-70">{{ $t('Font') }}</span>
-              <settings-stepper v-model="font" :min="0" :max="SUBTITLE_FONTS.length - 1" :format="() => settings.subs.font" />
-            </div>
-            <!-- The presets alone: the page's colour picker is a popup, and a
-                 popup is an overlay this panel's cutout can't follow. -->
-            <div :class="STEP_ROW">
-              <span class="text-label-large opacity-70">{{ $t('Colour') }}</span>
-              <div class="flex gap-2">
-                <button
-                  v-for="c in SUBTITLE_COLOURS"
-                  :key="c"
-                  class="border border-white/20 rounded-full"
-                  :class="[
-                    big ? 'size-9' : 'size-7',
-                    settings.subs.color.toLowerCase() === c && 'ring-2 ring-white ring-offset-2 ring-offset-[#0e0f11]',
-                  ]"
-                  :style="{ backgroundColor: c }"
-                  :aria-label="c"
-                  :aria-pressed="settings.subs.color.toLowerCase() === c"
-                  @click="settings.subs.color = c"
-                />
+          <template v-else>
+            <!-- Settings → Subtitles with the film behind it: the same store, so a
+                 change here is the setting, for this film and every one after. -->
+            <div v-if="built.has('look')" v-show="pane === 'look'">
+              <div v-for="l in LOOK" :key="l.key" :class="STEP_ROW">
+                <span class="text-label-large opacity-70">{{ l.title() }}</span>
+                <settings-stepper v-model="settings.subs[l.key]" v-bind="SUBTITLE_STEPS[l.key]" :format="l.format" />
               </div>
-            </div>
-            <button :class="MENU_ROW" :aria-pressed="settings.subs.bold" @click="settings.subs.bold = !settings.subs.bold">
-              <span class="flex items-center gap-2">
-                <v-icon :icon="mdiFormatBold" size="16" /> {{ $t('Bold') }}
-              </span>
-              <v-icon v-if="settings.subs.bold" :icon="mdiCheck" size="16" />
-            </button>
-            <button
-              :class="MENU_ROW"
-              :aria-pressed="settings.subs.hideCaptions"
-              @click="settings.subs.hideCaptions = !settings.subs.hideCaptions"
-            >
-              <span class="flex items-center gap-2">
-                <v-icon :icon="mdiEarHearing" size="16" /> {{ $t('Hide sound descriptions') }}
-              </span>
-              <v-icon v-if="settings.subs.hideCaptions" :icon="mdiCheck" size="16" />
-            </button>
-            <p :class="NOTE">
-              {{ $t('Drops “(electricity buzzing)” and “MAN:” from subtitles written for the hard of hearing.') }}
-            </p>
-            <button :class="MENU_ROW" @click="settings.resetSubs()">
-              <span class="flex items-center gap-2">
-                <v-icon :icon="mdiRestore" size="16" /> {{ $t('Reset to mpv defaults') }}
-              </span>
-            </button>
-          </template>
-
-          <template v-else-if="subTab === 'timing'">
-            <p v-if="!subsOn" :class="NOTE">
-              {{ $t('Subtitles off') }}
-            </p>
-            <template v-else>
               <div :class="STEP_ROW">
-                <span class="text-label-large opacity-70">{{ $t('Delay') }}</span>
-                <settings-stepper
-                  v-model="delay"
-                  :min="-3600"
-                  :max="3600"
-                  :step="0.1"
-                  :format="() => delayText"
-                  :less="$t('Earlier (z)')"
-                  :more="$t('Later (Z)')"
-                />
+                <span class="text-label-large opacity-70">{{ $t('Font') }}</span>
+                <settings-stepper v-model="font" :min="0" :max="SUBTITLE_FONTS.length - 1" :format="() => settings.subs.font" />
               </div>
+              <!-- The presets alone: the page's colour picker is a popup, and a
+                 popup is an overlay this panel's cutout can't follow. -->
+              <div :class="STEP_ROW">
+                <span class="text-label-large opacity-70">{{ $t('Colour') }}</span>
+                <div class="flex gap-2">
+                  <button
+                    v-for="c in SUBTITLE_COLOURS"
+                    :key="c"
+                    class="border border-white/20 rounded-full"
+                    :class="[
+                      big ? 'size-9' : 'size-7',
+                      settings.subs.color.toLowerCase() === c && 'ring-2 ring-white ring-offset-2 ring-offset-[#0e0f11]',
+                    ]"
+                    :style="{ backgroundColor: c }"
+                    :aria-label="c"
+                    :aria-pressed="settings.subs.color.toLowerCase() === c"
+                    @click="settings.subs.color = c"
+                  />
+                </div>
+              </div>
+              <button :class="MENU_ROW" :aria-pressed="settings.subs.bold" @click="settings.subs.bold = !settings.subs.bold">
+                <span class="flex items-center gap-2">
+                  <v-icon :icon="mdiFormatBold" size="16" /> {{ $t('Bold') }}
+                </span>
+                <v-icon v-if="settings.subs.bold" :icon="mdiCheck" size="16" />
+              </button>
               <button
-                class="disabled:pointer-events-none disabled:opacity-40"
                 :class="MENU_ROW"
-                :disabled="!syncable || syncing"
-                @click="autoSync"
+                :aria-pressed="settings.subs.hideCaptions"
+                @click="settings.subs.hideCaptions = !settings.subs.hideCaptions"
               >
                 <span class="flex items-center gap-2">
-                  <v-icon :icon="mdiAutoFix" size="16" /> {{ $t('Sync to the audio') }}
+                  <v-icon :icon="mdiEarHearing" size="16" /> {{ $t('Hide sound descriptions') }}
                 </span>
-                <v-progress-circular v-if="syncing" indeterminate size="13" width="2" />
+                <v-icon v-if="settings.subs.hideCaptions" :icon="mdiCheck" size="16" />
               </button>
-              <p v-if="syncing" :class="NOTE">
-                {{ syncWide ? $t('Nothing certain in the last twenty minutes. Listening to the whole film…') : $t('Listening to what has played…') }}
+              <p :class="NOTE">
+                {{ $t('Drops “(electricity buzzing)” and “MAN:” from subtitles written for the hard of hearing.') }}
               </p>
-              <template v-else-if="syncNote">
-                <p :class="NOTE">
-                  {{ syncNote }}
-                </p>
-                <button v-if="guess" :class="MENU_ROW" @click="applyFit(guess)">
-                  <span class="flex items-center gap-2">
-                    <v-icon :icon="mdiAutoFix" size="16" /> {{ $t('Shift by {offset} anyway', { offset: guessText }) }}
-                  </span>
-                </button>
-              </template>
-              <p v-else-if="!native" :class="NOTE">
-                {{ $t('Auto-sync listens to the audio with ffmpeg, which this build can\'t run. Nudge the delay above instead.') }}
-              </p>
-              <p v-else-if="!syncable" :class="NOTE">
-                {{ $t('Only downloaded subtitles can be synced; the file\'s own tracks already match it.') }}
-              </p>
-            </template>
-          </template>
-
-          <template v-else>
-            <button :class="[MENU_ROW, !subsOn && 'text-primary']" @click="subsOff">
-              <span class="flex items-center gap-3">
-                <v-icon :icon="mdiCancel" size="22" /> {{ $t('Off') }}
-              </span>
-              <v-icon v-if="!subsOn" :icon="mdiCheck" size="16" />
-            </button>
-
-            <template v-if="embedded.length">
-              <p :class="MENU_GROUP">
-                {{ $t('In this file') }}
-              </p>
-              <button
-                v-for="t in embedded"
-                :key="t.id"
-                :class="[MENU_ROW, sid === t.id && 'text-primary']"
-                @click="useTrack(t)"
-              >
-                <span class="flex min-w-0 items-center gap-3">
-                  <lang-flag :code="t.lang" />
-                  <span class="truncate">{{ trackLabel(t) }}</span>
+              <button :class="MENU_ROW" @click="settings.resetSubs()">
+                <span class="flex items-center gap-2">
+                  <v-icon :icon="mdiRestore" size="16" /> {{ $t('Reset to mpv defaults') }}
                 </span>
-                <v-icon v-if="sid === t.id" class="shrink-0" :icon="mdiCheck" size="16" />
               </button>
-            </template>
+            </div>
 
-            <!-- Shipped inside the torrent, so they need no lookup and no net. -->
-            <template v-if="release.length">
-              <p :class="MENU_GROUP">
-                {{ $t('In this release') }}
+            <div v-if="built.has('timing')" v-show="pane === 'timing'">
+              <p v-if="!subsOn" :class="NOTE">
+                {{ $t('Subtitles off') }}
               </p>
-              <button
-                v-for="r in release"
-                :key="r.file.url"
-                :class="[MENU_ROW, activeUrl === r.file.url && 'text-primary']"
-                @click="loadFile(r.file, r.lang)"
-              >
-                <span class="min-w-0 flex flex-1 items-center gap-3">
-                  <lang-flag :code="r.lang.code" />
-                  <span class="min-w-0">
-                    <span class="block truncate">{{ r.lang.name }}</span>
-                    <!-- The file's own name, since here we actually have one. -->
-                    <span class="block truncate text-label-small opacity-45">{{ r.file.name }}</span>
-                  </span>
-                </span>
-                <v-icon v-if="activeUrl === r.file.url" class="shrink-0" :icon="mdiCheck" size="16" />
-              </button>
-            </template>
-
-            <p :class="MENU_GROUP">
-              {{ ['OpenSubtitles', settings.subsourceKey && 'SubSource', settings.subdlKey && 'SubDL'].filter(Boolean).join(' · ') }}
-            </p>
-            <p v-if="subLoading" :class="NOTE">
-              {{ $t('Searching…') }}
-            </p>
-            <p v-else-if="subError" class="text-error !opacity-100" :class="NOTE">
-              {{ subError }}
-            </p>
-            <p v-else-if="unsearchable" :class="NOTE">
-              {{ $t('No title or IMDb id for this stream, so nothing to search by.') }}
-            </p>
-            <p v-else-if="!subLanguages.length" :class="NOTE">
-              {{ $t('No subtitles found.') }}
-            </p>
-
-            <!-- The name plays the best file; the chevron shows the rest of them. -->
-            <template v-for="l in subLanguages" :key="l.name">
-              <div class="flex items-center gap-0.5">
+              <template v-else>
+                <div :class="STEP_ROW">
+                  <span class="text-label-large opacity-70">{{ $t('Delay') }}</span>
+                  <settings-stepper
+                    v-model="delay"
+                    :min="-3600"
+                    :max="3600"
+                    :step="0.1"
+                    :format="() => delayText"
+                    :less="$t('Earlier (z)')"
+                    :more="$t('Later (Z)')"
+                  />
+                </div>
                 <button
-                  class="min-w-0 flex-1"
-                  :class="[MENU_ROW, l.files.some(f => f.url === activeUrl) && 'text-primary']"
-                  @click="useLanguage(l)"
+                  class="disabled:pointer-events-none disabled:opacity-40"
+                  :class="MENU_ROW"
+                  :disabled="!syncable || syncing"
+                  @click="autoSync"
+                >
+                  <span class="flex items-center gap-2">
+                    <v-icon :icon="mdiAutoFix" size="16" /> {{ $t('Sync to the audio') }}
+                  </span>
+                  <v-progress-circular v-if="syncing" indeterminate size="13" width="2" />
+                </button>
+                <p v-if="syncing" :class="NOTE">
+                  {{ syncWide ? $t('Nothing certain in the last twenty minutes. Listening to the whole film…') : $t('Listening to what has played…') }}
+                </p>
+                <template v-else-if="syncNote">
+                  <p :class="NOTE">
+                    {{ syncNote }}
+                  </p>
+                  <button v-if="guess" :class="MENU_ROW" @click="applyFit(guess)">
+                    <span class="flex items-center gap-2">
+                      <v-icon :icon="mdiAutoFix" size="16" /> {{ $t('Shift by {offset} anyway', { offset: guessText }) }}
+                    </span>
+                  </button>
+                </template>
+                <p v-else-if="!native" :class="NOTE">
+                  {{ $t('Auto-sync listens to the audio with ffmpeg, which this build can\'t run. Nudge the delay above instead.') }}
+                </p>
+                <p v-else-if="!syncable" :class="NOTE">
+                  {{ $t('Only downloaded subtitles can be synced; the file\'s own tracks already match it.') }}
+                </p>
+              </template>
+            </div>
+
+            <div v-show="pane === 'language'">
+              <button :class="[MENU_ROW, !subsOn && 'text-primary']" @click="subsOff">
+                <span class="flex items-center gap-3">
+                  <v-icon :icon="mdiCancel" size="22" /> {{ $t('Off') }}
+                </span>
+                <v-icon v-if="!subsOn" :icon="mdiCheck" size="16" />
+              </button>
+
+              <template v-if="embedded.length">
+                <p :class="MENU_GROUP">
+                  {{ $t('In this file') }}
+                </p>
+                <button
+                  v-for="t in embedded"
+                  :key="t.id"
+                  :class="[MENU_ROW, sid === t.id && 'text-primary']"
+                  @click="useTrack(t)"
                 >
                   <span class="flex min-w-0 items-center gap-3">
-                    <lang-flag :code="l.code" />
-                    <span class="truncate">{{ l.name }}</span>
+                    <lang-flag :code="t.lang" />
+                    <span class="truncate">{{ trackLabel(t) }}</span>
                   </span>
-                  <v-progress-circular v-if="probing === l.name" indeterminate size="13" width="2" />
-                  <span v-else class="text-label-small opacity-45">{{ l.files.length }}</span>
+                  <v-icon v-if="sid === t.id" class="shrink-0" :icon="mdiCheck" size="16" />
                 </button>
-                <button
-                  v-if="l.files.length > 1"
-                  v-tooltip:top="expanded === l.name ? $t('Hide versions') : $t('Show all versions')"
-                  class="!h-8 !min-w-8" :class="ICO"
-                  @click="expand(l)"
-                >
-                  <v-icon :icon="expanded === l.name ? mdiChevronUp : mdiChevronDown" size="16" />
-                </button>
-              </div>
+              </template>
 
-              <!-- The listing itself says nothing about a file, so every row
+              <!-- Shipped inside the torrent, so they need no lookup and no net. -->
+              <template v-if="release.length">
+                <p :class="MENU_GROUP">
+                  {{ $t('In this release') }}
+                </p>
+                <button
+                  v-for="r in release"
+                  :key="r.file.url"
+                  :class="[MENU_ROW, activeUrl === r.file.url && 'text-primary']"
+                  @click="loadFile(r.file, r.lang)"
+                >
+                  <span class="min-w-0 flex flex-1 items-center gap-3">
+                    <lang-flag :code="r.lang.code" />
+                    <span class="min-w-0">
+                      <span class="block truncate">{{ r.lang.name }}</span>
+                      <!-- The file's own name, since here we actually have one. -->
+                      <span class="block truncate text-label-small opacity-45">{{ r.file.name }}</span>
+                    </span>
+                  </span>
+                  <v-icon v-if="activeUrl === r.file.url" class="shrink-0" :icon="mdiCheck" size="16" />
+                </button>
+              </template>
+
+              <p :class="MENU_GROUP">
+                {{ ['OpenSubtitles', settings.subsourceKey && 'SubSource', settings.subdlKey && 'SubDL'].filter(Boolean).join(' · ') }}
+              </p>
+              <p v-if="subLoading" :class="NOTE">
+                {{ $t('Searching…') }}
+              </p>
+              <p v-else-if="subError" class="text-error !opacity-100" :class="NOTE">
+                {{ subError }}
+              </p>
+              <p v-else-if="unsearchable" :class="NOTE">
+                {{ $t('No title or IMDb id for this stream, so nothing to search by.') }}
+              </p>
+              <p v-else-if="!subLanguages.length" :class="NOTE">
+                {{ $t('No subtitles found.') }}
+              </p>
+
+              <!-- The name plays the best file; the chevron shows the rest of them. -->
+              <template v-for="l in subLanguages" :key="l.name">
+                <div class="flex items-center gap-0.5">
+                  <button
+                    class="min-w-0 flex-1"
+                    :class="[MENU_ROW, l.files.some(f => f.url === activeUrl) && 'text-primary']"
+                    @click="useLanguage(l)"
+                  >
+                    <span class="flex min-w-0 items-center gap-3">
+                      <lang-flag :code="l.code" />
+                      <span class="truncate">{{ l.name }}</span>
+                    </span>
+                    <v-progress-circular v-if="probing === l.name" indeterminate size="13" width="2" />
+                    <span v-else class="text-label-small opacity-45">{{ l.files.length }}</span>
+                  </button>
+                  <button
+                    v-if="l.files.length > 1"
+                    v-tooltip:top="expanded === l.name ? $t('Hide versions') : $t('Show all versions')"
+                    class="!h-8 !min-w-8" :class="ICO"
+                    @click="expand(l)"
+                  >
+                    <v-icon :icon="expanded === l.name ? mdiChevronUp : mdiChevronDown" size="16" />
+                  </button>
+                </div>
+
+                <!-- The listing itself says nothing about a file, so every row
                    here is read out of the downloaded cues: what it runs to, how
                    many lines it has, and whether that is this video at all.
                    Indented to the names above, past the flag. -->
-              <template v-if="expanded === l.name">
-                <button
-                  v-for="f in variants[l.name] ?? []"
-                  :key="f.url"
-                  class="pl-11" :class="[MENU_ROW, activeUrl === f.url && 'text-primary']"
-                  @click="loadFile(f, l)"
-                >
-                  <span class="min-w-0 flex-1">
-                    <span class="block truncate opacity-80">{{ fileLabel(f) }}</span>
-                    <!-- What a pick costs, before it is made: one that would spend
+                <template v-if="expanded === l.name">
+                  <button
+                    v-for="f in variants[l.name] ?? []"
+                    :key="f.url"
+                    class="pl-11" :class="[MENU_ROW, activeUrl === f.url && 'text-primary']"
+                    @click="loadFile(f, l)"
+                  >
+                    <span class="min-w-0 flex-1">
+                      <span class="block truncate opacity-80">{{ fileLabel(f) }}</span>
+                      <!-- What a pick costs, before it is made: one that would spend
                          a download says whose and how many are left, in the
                          warning colour; one that is free, or saved already, says
                          Free. -->
-                    <span class="block truncate text-label-small" :class="f.unread ? 'text-warning' : 'opacity-45'">{{ fileNote(f) }}</span>
-                    <span v-if="!fits(f)" class="block truncate text-label-small text-error opacity-90">
-                      {{ $t('Doesn\'t match this video\'s length') }}
+                      <span class="block truncate text-label-small" :class="f.unread ? 'text-warning' : 'opacity-45'">{{ fileNote(f) }}</span>
+                      <span v-if="!fits(f)" class="block truncate text-label-small text-error opacity-90">
+                        {{ $t('Doesn\'t match this video\'s length') }}
+                      </span>
                     </span>
-                  </span>
-                  <v-chip v-if="f.cues.length" class="shrink-0" color="success" variant="tonal" size="x-small" label>
-                    {{ $t('Free') }}
-                  </v-chip>
-                  <v-icon v-if="activeUrl === f.url" class="shrink-0" :icon="mdiCheck" size="16" />
-                </button>
-                <p v-if="probing === l.name" :class="NOTE">
-                  {{ $t('Reading the files…') }}
-                </p>
+                    <v-chip v-if="f.cues.length" class="shrink-0" color="success" variant="tonal" size="x-small" label>
+                      {{ $t('Free') }}
+                    </v-chip>
+                    <v-icon v-if="activeUrl === f.url" class="shrink-0" :icon="mdiCheck" size="16" />
+                  </button>
+                  <p v-if="probing === l.name" :class="NOTE">
+                    {{ $t('Reading the files…') }}
+                  </p>
+                </template>
               </template>
-            </template>
+            </div>
           </template>
         </div>
       </section>

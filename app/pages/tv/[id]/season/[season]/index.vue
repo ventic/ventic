@@ -114,10 +114,16 @@ function downloadSeason() {
               </span>
             </div>
 
-            <div v-if="others.length" class="flex flex-wrap gap-1.5">
+            <!-- One row that scrolls on a television, not lines that wrap: a
+                 long show wrapped to three, and a remote crossed every one of
+                 them, both ways, between Download season and the episodes.
+                 data-dpad-zone: up from the episodes returns to the season it
+                 left. -->
+            <div v-if="others.length" data-dpad-zone class="flex gap-1.5" :class="tv ? 'overflow-x-auto no-scrollbar' : 'flex-wrap'">
               <v-chip
                 v-for="other in others"
                 :key="other.number"
+                class="shrink-0"
                 size="small"
                 :text="other.name"
                 :to="seasonLink(id, other.number)"

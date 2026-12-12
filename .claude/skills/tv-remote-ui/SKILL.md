@@ -172,6 +172,16 @@ pages get remote support for free as long as they follow the rules below.
   far edge, and vertical moves centre the focused element's zone (`centred()`
   in `utils/dpad.ts`) rather than scrolling the least distance. Both are
   `isTv()` only: a pointer user reads a page, not a focus position.
+- **A card off the end of a row is beside nothing outside that row.** It lies
+  on the row's edge (`clipped`) so the row keeps walking, and the sliver of the
+  next card shows there by design; from outside the row a sideways press took
+  either for something to the right, and right off the last of Home's hero
+  pills fell into the row below. So from outside a row a card must be at least
+  half in view to be a target, the same test `leading` makes.
+- **On a television BACK opens the sidebar before it leaves a screen.** Where
+  `backTarget` would go home or out, focus first goes to the rail's current
+  item, or Settings' current section; only the next press leaves. Deep in Home
+  that is one press to another screen instead of the app going away.
 
 Run `bun run check:dpad` after touching the geometry.
 

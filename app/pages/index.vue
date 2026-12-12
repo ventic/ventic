@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ComponentPublicInstance } from 'vue'
 import type { TmdbPage } from '~/utils/tmdb'
 import { mdiBookmark, mdiBookmarkOutline, mdiHeart, mdiHeartOutline, mdiInformationOutline, mdiPlay, mdiStar } from '@mdi/js'
 
@@ -53,6 +54,18 @@ const logo = computed(() => featured.value && logos.value?.[`${featured.value.ty
 
 // ponytail: no auto-advance. It moves the thing under a remote's focus ring,
 // and it is a `useIntervalFn` plus a pause-on-focus rule away if it's missed.
+
+/**
+ * A remote's OK on a pill keeps that title and goes to its Play. Focus is what
+ * switches the title, so walking back left to Play switched it again at every
+ * pill on the way, and only the first title could ever be played from here.
+ */
+const play = useTemplateRef<ComponentPublicInstance>('play')
+function pick(index: number) {
+  at.value = index
+  if (document.documentElement.classList.contains('dpad'))
+    (play.value?.$el as HTMLElement | undefined)?.focus()
+}
 
 // A finger flicks the panel to the next title (v-touch) rather than aiming for
 // a 6px pill. Touch only, so a mouse and a remote never see it; there is no
@@ -180,7 +193,7 @@ const ahead = computed(() => ({
              size, and the two icons are one element so a wrap can never leave
              a lone heart on a line of its own. -->
         <div class="flex flex-wrap items-end gap-x-2 gap-y-3 pt-1">
-          <v-btn :prepend-icon="mdiPlay" :size="smAndDown ? 'default' : 'large'" :to="library.resumeLink(featured)">
+          <v-btn ref="play" :prepend-icon="mdiPlay" :size="smAndDown ? 'default' : 'large'" :to="library.resumeLink(featured)">
             {{ $t('Play') }}
           </v-btn>
           <v-btn :prepend-icon="mdiInformationOutline" :size="smAndDown ? 'default' : 'large'" variant="tonal" color="white" :to="mediaLink(featured)">
@@ -202,7 +215,8 @@ const ahead = computed(() => ({
           <!-- Pills, not posters: five ringed thumbnails were a second row of
                cards competing with the art. Still 40px buttons, so the d-pad
                reaches them from Play along the same row and a thumb can hit one;
-               focus switches the title, and the tooltip names it for a mouse. -->
+               focus switches the title, OK goes back to its Play (`pick`), and
+               the tooltip names it for a mouse. -->
           <div class="flex">
             <button
               v-for="(media, index) in spotlight"
@@ -212,7 +226,7 @@ const ahead = computed(() => ({
               class="group grid h-10 place-items-center rounded-full border-0 bg-transparent px-1.5"
               :aria-label="media.title"
               :aria-current="index === at"
-              @click="at = index"
+              @click="pick(index)"
               @focus="at = index"
             >
               <span

@@ -164,6 +164,28 @@ const focused = layers.match(/html\.dpad \.tile:focus \.tile-frame \{[^}]*\}/)?.
 assert.match(focused, /transform: scale/, 'a focused card grows its frame')
 assert.doesNotMatch(layers, /\.tile-frame\s*\{[^}]*transition/, 'and snaps: a transform transition runs on the main thread there')
 
+// --- What a remote opens: one long frame each, so nothing in it that can wait ---
+
+// The subtitle tabs answer a press before they build anything: the tab moves at
+// once and the rows follow a frame later, and a tab once built is only hidden.
+// Keyed per tab, a press showed nothing until the next tab's every row existed
+// (the language list is a row and a flag per language).
+const player = read('app/components/MpvPlayer.vue')
+assert.doesNotMatch(player, /:key="menu \+ subTab"/, 'the subtitle tabs must not be rebuilt on every switch')
+assert.match(player, /v-show="pane === 'language'"/, 'a built tab is hidden, not unmounted')
+assert.match(player, /watch\(subTab, \(\) => requestAnimationFrame\(\(\) => setTimeout\(/, 'the rows follow the tab a painted frame later')
+
+// A show's page opened as one ~400ms frame on the set: the episode grid and the
+// recommendations were a thousand elements below the fold. Both wait to be
+// near, measured against the page's scroller — with the viewport as the root a
+// margin is never more than zero, because the scroller clips them first.
+const title = read('app/pages/[type]/[id].vue')
+const ratings = read('app/components/EpisodeRatings.vue')
+assert.match(title, /<v-lazy[^>]*:options="ahead"[^>]*>\s*<media-slider/, 'More like this mounts as it comes near')
+assert.match(title, /get root\(\) \{\s+return page\.value/, 'against the page scroller')
+assert.match(ratings, /v-for="season in near \? rows : \[\]"/, 'the episode grid builds its cells only once near')
+assert.match(ratings, /root: scroller/, 'and asks the page scroller, not the viewport')
+
 // --- Tooltips: a component each, quadratic in a row, invisible on a TV ---
 //
 // Vuetify's `v-tooltip` mounts a VTooltip per element at mount and on every

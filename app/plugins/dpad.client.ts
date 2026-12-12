@@ -474,7 +474,16 @@ export default defineNuxtPlugin(nuxtApp => {
       return clipped(box, boxes)
     }
     const measured = list.map(el => settled(el, memo))
-    const at = pickDirection(seen(from), measured.map(m => clipped(m.box, m.boxes)), dir, measured.map(m => m.box))
+    const boxes = measured.map(m => clipped(m.box, m.boxes))
+    // A card off the end of a row lies on the row's edge (`clipped`), which is
+    // what keeps a row walking — from inside it. From outside, a sideways press
+    // took that edge, or the sliver of a card showing at it, for something
+    // beside it: right off the last of Home's hero pills fell into the row
+    // below. So from outside a row only a card mostly in view is beside you,
+    // the same test `leading` makes of the card a row is entered at.
+    const half = (i: number) => boxes[i]!.right - boxes[i]!.left >= (measured[i]!.box.right - measured[i]!.box.left) / 2
+    const keep = list.flatMap((el, i) => vertical || half(i) || rowOf(el)?.contains(from) ? [i] : [])
+    const at = keep[pickDirection(seen(from), keep.map(i => boxes[i]!), dir, keep.map(i => measured[i]!.box))] ?? -1
     if (at < 0)
       return false
 
@@ -489,6 +498,15 @@ export default defineNuxtPlugin(nuxtApp => {
 
     show(arrival(list[at]!, from, list, memo), memo)
     return true
+  }
+
+  /** The nearest scroller around `el` that can move sideways. */
+  function rowOf(el: Element) {
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(p).overflowX))
+        return p
+    }
+    return null
   }
 
   /**
@@ -624,6 +642,21 @@ export default defineNuxtPlugin(nuxtApp => {
     let where: ReturnType<typeof backTarget> = behind ? 'back' : 'leave'
     if (onAndroid())
       where = backTarget(router.currentRoute.value.path, behind, !nuxtApp.$vuetify.display.mobile.value)
+    // A television opens its sidebar before it leaves a screen — the rail, or
+    // Settings' sections — as every TV app's menu opens on BACK: a remote five
+    // rows down is one press from another screen, and only the press after it
+    // goes home or out. Without it BACK on Home put the app away from wherever
+    // focus was.
+    if (tv && where !== 'back') {
+      const side = document.querySelector<HTMLElement>(DRAWER)
+      const to = side && !side.contains(document.activeElement)
+        ? [...side.querySelectorAll<HTMLElement>('[aria-current="page"]')].pop() ?? focusables(side)[0]
+        : null
+      if (to) {
+        to.focus()
+        return true
+      }
+    }
     if (where === 'home') {
       router.replace(localePath('/'))
       return true

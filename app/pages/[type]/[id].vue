@@ -94,6 +94,22 @@ const tv = isTv() === true
 const FRAME_WIDTH = 640
 
 /**
+ * More like this mounts a row's height before it scrolls in, against the page's
+ * own scroller — see `ahead` on Home for why the root has to be that and not
+ * the viewport. Mounted with the page, a show's opened as one frame of ~400ms
+ * on the test set: it and the episode grid were a thousand elements nobody had
+ * scrolled to yet.
+ */
+const page = useTemplateRef<HTMLElement>('page')
+const rowHeight = computed(() => Math.round(ui.cardWidth * 1.5) + 92)
+const ahead = computed(() => ({
+  get root() {
+    return page.value
+  },
+  rootMargin: `0px 0px ${rowHeight.value}px 0px`,
+}))
+
+/**
  * The player laid out at `FRAME_WIDTH` and scaled back up to fill the screen.
  * The embed reads its own box, not ours, so this is the only lever on which
  * stream YouTube sends — there is no quality parameter it still honours.
@@ -184,7 +200,7 @@ const playLabel = computed(() => [
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto pb-12">
+  <div ref="page" class="h-full overflow-y-auto pb-12">
     <div v-if="error" class="flex h-full flex-col items-center justify-center gap-2">
       <v-icon :icon="mdiAlertCircleOutline" color="error" size="40" />
       <span class="text-body-medium opacity-70">{{ $t('Couldn\'t load this title.') }}</span>
@@ -402,11 +418,12 @@ const playLabel = computed(() => [
           :seasons="media.seasons"
         />
 
-        <media-slider
-          v-if="status !== 'pending'"
-          :title="$t('More like this')"
-          :request="{ path: `/${type}/${id}/recommendations`, type }"
-        />
+        <v-lazy v-if="status !== 'pending'" :key="`more-${id}`" :min-height="rowHeight" :options="ahead">
+          <media-slider
+            :title="$t('More like this')"
+            :request="{ path: `/${type}/${id}/recommendations`, type }"
+          />
+        </v-lazy>
       </div>
 
       <!-- v-if on the iframe, not just the dialog: v-dialog keeps its content
