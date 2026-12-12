@@ -194,7 +194,8 @@ assert.equal(btn.VProgressCircular?.color, 'currentColor', 'a button\'s loading 
 
 // A theme's picture is two files: the one behind the app and the tile's copy
 // (a photograph only — the drawn ones are vectors). And a photograph is never
-// shipped without the credit its licence asks for.
+// shipped without a row in CREDITS.md, the attribution its licence asks for.
+const credits = readFileSync('public/backgrounds/CREDITS.md', 'utf8')
 for (const [name, p] of PRESET_LIST) {
   const image = p.backdrop?.image
   if (!image)
@@ -202,7 +203,7 @@ for (const [name, p] of PRESET_LIST) {
   assert.ok(existsSync(`public${image}`), `${name}'s background ${image} is missing`)
   if (image.endsWith('.webp')) {
     assert.ok(existsSync(`public${image.replace('/backgrounds/', '/backgrounds/thumbs/')}`), `${name}'s background has no thumbnail for the theme grid`)
-    assert.ok(p.backdrop?.credit?.by && p.backdrop.credit.licence && p.backdrop.credit.url, `${name}'s photograph has no credit`)
+    assert.ok(credits.includes(`| ${image.split('/').pop()} |`), `${name}'s photograph has no row in public/backgrounds/CREDITS.md`)
   }
 }
 

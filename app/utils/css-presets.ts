@@ -19,27 +19,72 @@ export const CSS_PRESETS: CssPreset[] = [
   {
     id: 'liquid-glass',
     title: () => $t('Liquid glass'),
-    css: `/* Clearer panes and a deeper blur that lifts the colour behind them, light
-   on every rim, and the sidebar and the phone's bar floating free of the
-   window's edges. */
+    css: `/* Liquid glass, after iOS 26 and GlassKit's CSS-only take on it (MIT):
+   clear panes that lift the colour behind them, light caught on every rim,
+   capsules for controls, and a clear drop of glass over whatever is chosen. */
 :root {
-  --panel-tint: 42%;
-  --panel-filter: blur(30px) saturate(190%) brightness(1.05);
-  --menu-tint: 58%;
-  --menu-filter: blur(30px) saturate(190%) brightness(1.05);
+  --panel-tint: 30%;
+  --panel-filter: blur(22px) saturate(210%) brightness(1.08);
+  --menu-tint: 46%;
+  --menu-filter: blur(26px) saturate(210%) brightness(1.08);
+
+  /* The rim: a bright crescent top-left, a fainter one bottom-right, a hairline
+     round the rest and a glow inside, which is what turns a flat fill into a
+     thick piece of glass. The dark hairline outside only shows on a light theme. */
+  --lg-rim:
+    inset 1.5px 1.5px 0.5px -1px rgb(255 255 255 / 0.5),
+    inset -1.5px -1.5px 0.5px -1px rgb(255 255 255 / 0.25),
+    inset 0 0 0 1px rgb(255 255 255 / 0.08),
+    inset 0 0 14px rgb(255 255 255 / 0.05),
+    0 0 0 0.5px rgb(0 0 0 / 0.08);
+  --lg-rim-bright:
+    inset 2px 2px 1px -1.5px rgb(255 255 255 / 0.8),
+    inset -2px -2px 1px -1.5px rgb(255 255 255 / 0.4),
+    inset 0 0 0 1px rgb(255 255 255 / 0.16),
+    inset 0 0 16px rgb(255 255 255 / 0.1),
+    0 0 0 0.5px rgb(0 0 0 / 0.1);
+  --lg-drop: 0 18px 50px rgb(0 0 0 / 0.3);
+  --lg-drop-sm: 0 4px 14px rgb(0 0 0 / 0.18);
+  /* Light lying across the face of the glass, and the clear glass itself. */
+  --lg-sheen: linear-gradient(165deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.04) 42%, rgb(255 255 255 / 0.01) 62%, rgb(255 255 255 / 0.06));
+  --lg-fill: color-mix(in srgb, rgb(var(--v-theme-surface)) 26%, transparent);
+  /* The drop: the theme's brightest surface, a highlight up top and the
+     caustic it throws at the bottom. */
+  --lg-drop-fill: color-mix(in srgb, rgb(var(--v-theme-surface-bright)) 60%, transparent);
+  --lg-drop-gloss:
+    radial-gradient(60% 55% at 32% 12%, rgb(255 255 255 / 0.3), transparent 70%),
+    radial-gradient(75% 60% at 50% 112%, rgb(255 255 255 / 0.16), transparent 70%);
+  --lg-gloss: linear-gradient(180deg, rgb(255 255 255 / 0.32), rgb(255 255 255 / 0) 58%);
+  --lg-blur: blur(12px) saturate(190%);
+  --lg-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
+/* A television's GPU pays for every blur, so the small controls go without. */
+html:is(.tv, .reduce-effects) {
+  --lg-blur: none;
+}
+
+/* --- Panes: the sidebar, the bars, menus and dialogs --- */
 .panel,
 .v-overlay__content > :is(.v-card, .v-list, .v-sheet) {
-  border: 1px solid rgb(255 255 255 / 0.1);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.25),
-    inset 0 -1px 0 rgb(255 255 255 / 0.05),
-    0 18px 48px rgb(0 0 0 / 0.28);
+  background-image: var(--lg-sheen);
+  box-shadow: var(--lg-rim), var(--lg-drop);
 }
 
 .v-overlay__content > :is(.v-card, .v-list, .v-sheet) {
   border-radius: 26px !important;
+  animation: lg-in 420ms var(--lg-spring);
+}
+
+@keyframes lg-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+.v-overlay__content > .v-list {
+  padding: 6px;
 }
 
 .v-navigation-drawer.panel:not(.v-navigation-drawer--rail) {
@@ -53,6 +98,151 @@ export const CSS_PRESETS: CssPreset[] = [
   margin: 0 12px calc(12px + var(--safe-bottom));
   padding-bottom: 0 !important;
   border-radius: 28px;
+}
+
+.v-tooltip > .v-overlay__content,
+.v-snackbar__wrapper {
+  background: var(--lg-sheen), color-mix(in srgb, rgb(var(--v-theme-surface-container)) 72%, transparent);
+  color: rgb(var(--v-theme-on-surface));
+  backdrop-filter: var(--lg-blur);
+  box-shadow: var(--lg-rim), var(--lg-drop-sm);
+  border-radius: 999px;
+}
+
+.v-snackbar__wrapper {
+  border-radius: 22px;
+}
+
+/* --- Buttons: capsules that give a little when pressed --- */
+.v-btn {
+  transition-property: transform, box-shadow, background-color, color, opacity;
+  transition-duration: 0.35s;
+  transition-timing-function: var(--lg-spring);
+}
+
+.v-btn:active:not(.v-btn--disabled, .v-btn--readonly) {
+  transform: scale(0.94);
+}
+
+/* Filled: tinted glass, its colour lit from above. */
+.v-btn:is(.v-btn--variant-elevated, .v-btn--variant-flat):not(.v-btn--disabled) {
+  background-image: var(--lg-gloss);
+  box-shadow: var(--lg-rim-bright), var(--lg-drop-sm);
+}
+
+.v-btn.bg-primary:is(.v-btn--variant-elevated, .v-btn--variant-flat):not(.v-btn--disabled) {
+  box-shadow: var(--lg-rim-bright), 0 6px 22px color-mix(in srgb, rgb(var(--v-theme-primary)) 40%, transparent);
+}
+
+/* Tonal and outlined: clear glass, still tinted by their own colour. */
+.v-btn:is(.v-btn--variant-tonal, .v-btn--variant-outlined) {
+  background-color: var(--lg-fill);
+  background-image: var(--lg-sheen);
+  border-color: transparent;
+  box-shadow: var(--lg-rim), var(--lg-drop-sm);
+  backdrop-filter: var(--lg-blur);
+}
+
+/* Icons: a bubble of glass under the pointer or the remote, and always on the
+   app bar, where iOS keeps its toolbar buttons. */
+.v-btn--icon.v-btn--variant-text:is(:hover, :focus-visible),
+.v-main header .v-btn--icon.v-btn--variant-text {
+  background-color: var(--lg-fill);
+  background-image: var(--lg-sheen);
+  box-shadow: var(--lg-rim), var(--lg-drop-sm);
+  backdrop-filter: var(--lg-blur);
+}
+
+.v-btn--icon.v-btn--variant-text:is(:hover, :focus-visible) > .v-btn__overlay {
+  opacity: 0;
+}
+
+/* --- Groups: one capsule, the chosen one a drop of glass inside it --- */
+.v-btn-toggle,
+.v-tabs--inset,
+.rounded-full:has(> button[aria-pressed]) {
+  background: var(--lg-sheen), var(--lg-fill);
+  box-shadow: var(--lg-rim), var(--lg-drop-sm);
+  backdrop-filter: var(--lg-blur);
+}
+
+.v-tabs--inset {
+  --v-tabs-inset-radius: 999px;
+  --v-tabs-slider-background: var(--lg-drop-fill);
+}
+
+.v-btn-toggle > .v-btn--active,
+.v-tabs--inset .v-tab__slider,
+button[aria-pressed='true'] {
+  background-color: var(--lg-drop-fill);
+  background-image: var(--lg-drop-gloss);
+  box-shadow: var(--lg-rim-bright), var(--lg-drop-sm);
+}
+
+.v-btn-toggle > .v-btn--active > .v-btn__overlay {
+  opacity: 0;
+}
+
+.v-tabs--inset .v-tab--selected,
+button[aria-pressed='true'] {
+  color: rgb(var(--v-theme-primary));
+  font-weight: 600;
+}
+
+/* --- Lists: the current row is a drop too --- */
+.v-list-item--active:not(.v-list-item--disabled) {
+  background-color: var(--lg-drop-fill);
+  background-image: var(--lg-drop-gloss);
+  box-shadow: var(--lg-rim-bright), var(--lg-drop-sm);
+}
+
+.v-list-item--active > .v-list-item__overlay {
+  opacity: 0;
+}
+
+/* --- Chips: clear, and tinted glass when chosen --- */
+.v-chip--variant-tonal {
+  background-image: var(--lg-sheen);
+  box-shadow: var(--lg-rim);
+}
+
+.v-chip.bg-primary {
+  background-image: var(--lg-gloss);
+  box-shadow: var(--lg-rim-bright), 0 4px 14px color-mix(in srgb, rgb(var(--v-theme-primary)) 30%, transparent);
+}
+
+/* --- Fields: a well of glass, rimmed in the accent while typing --- */
+.v-field:is(.v-field--variant-solo-filled, .v-field--variant-solo, .v-field--variant-filled) {
+  background: var(--lg-sheen), var(--lg-fill);
+  box-shadow: var(--lg-rim), var(--lg-drop-sm);
+  backdrop-filter: var(--lg-blur);
+}
+
+.v-field--focused:is(.v-field--variant-solo-filled, .v-field--variant-solo, .v-field--variant-filled) {
+  box-shadow: var(--lg-rim-bright), 0 0 0 2px color-mix(in srgb, rgb(var(--v-theme-primary)) 45%, transparent), var(--lg-drop-sm);
+}
+
+.v-expansion-panel {
+  background: var(--lg-sheen), var(--lg-fill);
+  box-shadow: var(--lg-rim);
+}
+
+.v-expansion-panel__shadow {
+  display: none;
+}
+
+/* --- Switches and sliders: a glass groove, a glossy white thumb --- */
+.v-switch__track {
+  border-color: transparent;
+  background-image: linear-gradient(180deg, rgb(0 0 0 / 0.16), rgb(255 255 255 / 0.06));
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.3), inset 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+
+.v-switch__thumb,
+.v-slider-thumb__surface {
+  background: linear-gradient(180deg, #fff, #e6e6ee);
+  color: rgb(var(--v-theme-primary));
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.3), inset 0 -1px 1px rgb(0 0 0 / 0.08);
 }`,
   },
 ]

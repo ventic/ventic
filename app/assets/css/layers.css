@@ -207,6 +207,18 @@
     backdrop-filter: none;
   }
 
+  /* A clear sidebar has no edge of its own, so the eye measures the active
+     pill against the window on one side and the page on the other: 8px there,
+     32px here (the list's inset plus the page's own 24). Moving the column
+     16px toward the page centres it, 24px either side. */
+  html.clear-panels .v-navigation-drawer:not(.v-navigation-drawer--rail) .v-navigation-drawer__content {
+    padding-inline-start: 16px;
+  }
+
+  html.clear-panels .v-navigation-drawer:not(.v-navigation-drawer--rail) .v-list {
+    padding-inline-end: 0;
+  }
+
   /* The switch's off state, in MD3's own roles. Vuetify's `inset="material"`
      (the default, vuetify.config.ts) paints the unselected track in
      on-surface-variant mixed with grey — right on a light page, and a bright

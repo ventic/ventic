@@ -1,13 +1,11 @@
 # Theme backgrounds
 
 The photographs here are from Wikimedia Commons and keep their own licences,
-separate from the app's MIT licence. Each was cropped to 16:9, scaled to
+separate from the app's MIT licence; the two Catppuccin pictures are Omarchy's,
+under its MIT licence. Each was cropped to 16:9, scaled to
 1920x1080 (and to 320x180 in `thumbs/`) and re-encoded as WebP; the most
 detailed were softened by a 1-1.4px Gaussian blur to keep the file small. The
 copies under a CC BY-SA licence are released under that same licence.
-
-The app names the author and licence of whichever photograph is behind it,
-under the theme grid (Settings → Appearance → Theme).
 
 | File | Theme | Author | Licence | Source |
 | --- | --- | --- | --- | --- |
@@ -16,7 +14,7 @@ under the theme grid (Settings → Appearance → Theme).
 | mono.webp | Monochrome | Ansel Adams, National Archives | Public domain | <https://commons.wikimedia.org/wiki/File:Adams_The_Tetons_and_the_Snake_River.jpg> |
 | nord.webp | Nord | U.S. Air Force, Joshua Strang | Public domain | <https://commons.wikimedia.org/wiki/File:Aurora_borealis_over_Eielson_Air_Force_Base,_Alaska.jpg> |
 | tokyo.webp | Tokyo Night | David Kernan | CC BY 4.0 | <https://commons.wikimedia.org/wiki/File:Minato_City,_Tokyo,_Japan_(Night).jpg> |
-| mocha.webp | Mocha | Krokus | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File:Sunset_in_Mongolia_Terkhiin_Tsagaan_Nuur.jpg> |
+| mocha.webp | Mocha | Omarchy (`catppuccin/2-waves.webp`) | MIT | <https://github.com/omacom/omarchy-themes-backgrounds> |
 | rosepine.webp | Rosé Pine | Basile Morin | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Colorful_sky_with_pink_clouds_reflecting_in_the_water_of_a_paddy_field_and_mountains_at_dusk_Vang_Vieng_Laos.jpg> |
 | gruvbox.webp | Gruvbox | Reinhold Möller | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Bamberg_Bruderwald_Herbst-20151102-RM-110637.jpg> |
 | ember.webp | Ember | Märt Kose | CC BY-SA 3.0 EE | <https://commons.wikimedia.org/wiki/File:Roosa_hommikuudu_Tolkuse_rabas.jpg> |
@@ -25,7 +23,7 @@ under the theme grid (Settings → Appearance → Theme).
 | crimson.webp | Crimson | dabldy | CC BY-SA 3.0 | <https://commons.wikimedia.org/wiki/File:Ipanema_Silhouettes_in_Red.jpg> |
 | amethyst.webp | Amethyst | Michael Mueller | CC BY 2.0 | <https://commons.wikimedia.org/wiki/File:Amethyst_4.jpg> |
 | paper.webp | Paper | Clément Bardot | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Dunes,_D%C3%A9sert_du_Thar.jpg> |
-| latte.webp | Latte | Jakub Fryš | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Misty_Minnewanka_Lake.jpg> |
+| latte.webp | Latte | Omarchy (`catppuccin-latte/1-color-fade.webp`) | MIT | <https://github.com/omacom/omarchy-themes-backgrounds> |
 | solarized-light.webp | Solarized Light | Jörg Braukmann | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Strand_und_D%C3%BCnen_im_Nordosten_von_Wangerooge_01.jpg> |
 | gruvbox-light.webp | Gruvbox Light | Dietmar Rabich | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:D%C3%BClmen,_B%C3%B6rnste,_Waldweg_--_2015_--_4649.jpg> |
 | frost.webp | Frost | Jörg Braukmann | CC BY-SA 4.0 | <https://commons.wikimedia.org/wiki/File:Raureif_in_der_Hessischen_Rh%C3%B6n.jpg> |

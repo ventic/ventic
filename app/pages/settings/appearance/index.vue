@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ThemeName } from '~/theme/presets'
-import { mdiCheck, mdiOpenInNew } from '@mdi/js'
+import { mdiCheck } from '@mdi/js'
 import { fromHue, hueOf, scheme } from '~/theme/palette'
 import { PRESET_LIST, PRESETS } from '~/theme/presets'
 import { isGenerated } from '~/theme/themes'
@@ -65,20 +65,6 @@ function preview(name: ThemeName) {
  */
 function thumb(image?: string) {
   return image?.endsWith('.webp') ? image.replace('/backgrounds/', '/backgrounds/thumbs/') : image
-}
-
-/**
- * Whose photograph is behind the app, while it is one a theme brought. Every
- * licence here asks for the credit, and this is where someone looking at the
- * picture would look for it.
- */
-const credit = computed(() => {
-  const backdrop = PRESETS[settings.theme as ThemeName]?.backdrop
-  return backdrop?.credit && ui.backdropMode === 'custom' && ui.backdropImage === backdrop.image ? backdrop.credit : undefined
-})
-
-function open(url: string) {
-  useTauriShellOpen(url).catch(() => window.open(url, '_blank'))
 }
 
 /**
@@ -161,13 +147,6 @@ const spectrum = `linear-gradient(to right, ${Array.from({ length: 13 }, (_, i) 
         </button>
       </div>
     </section>
-
-    <p v-if="credit" class="text-body-small flex flex-wrap items-center gap-x-1 opacity-70">
-      {{ $t('Background photo by {author}, {licence}.', { author: credit.by, licence: credit.licence }) }}
-      <v-btn :append-icon="mdiOpenInNew" variant="text" size="small" density="comfortable" @click="open(credit.url)">
-        {{ $t('Wikimedia Commons') }}
-      </v-btn>
-    </p>
 
     <!-- Only with a generated palette current: the slider has nothing to move
          otherwise, and picking a theme is the way back to a fixed one. -->
