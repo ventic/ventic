@@ -186,6 +186,19 @@ assert.match(title, /get root\(\) \{\s+return page\.value/, 'against the page sc
 assert.match(ratings, /v-for="season in near \? rows : \[\]"/, 'the episode grid builds its cells only once near')
 assert.match(ratings, /root: scroller/, 'and asks the page scroller, not the viewport')
 
+// A long season's episodes were a thousand elements in the frame its page
+// opened in (300ms at TV speed). They mount a screen ahead, the same way.
+const season = read('app/pages/tv/[id]/season/[season]/index.vue')
+assert.match(season, /<v-lazy v-for="episode in season\?\.episodes"[^>]*:options="ahead"/, 'episodes mount as they come near')
+assert.match(season, /get root\(\) \{\s+return page\.value/, 'against the page scroller')
+
+// A popular film is two hundred releases at a dozen components each: mounted at
+// once they froze a TV for two seconds after the search answered, spinner and
+// all. A page at a time, the rest as the list scrolls.
+const picker = read('app/components/TorrentPicker.vue')
+assert.match(picker, /v-for="t in visible"/, 'the release list renders a page, not every release')
+assert.match(picker, /useInfiniteScroll\(\(\) => scroller/, 'and grows as it scrolls')
+
 // --- Tooltips: a component each, quadratic in a row, invisible on a TV ---
 //
 // Vuetify's `v-tooltip` mounts a VTooltip per element at mount and on every

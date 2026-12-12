@@ -7,8 +7,12 @@ definePageMeta({
   validate: ({ params }) => 'id' in params && /^\d+$/.test(params.id),
 })
 
-/** Cards per screenful-and-a-bit — enough that the first fill never looks short. */
-const PAGE = 60
+/**
+ * Cards per screenful-and-a-bit — enough that the first fill never looks short.
+ * A television's screenful is a row under the hero, and sixty was most of the
+ * frame the page opened in there.
+ */
+const PAGE = isTv() ? 24 : 60
 
 const route = useRoute()
 const ui = useUiStore()

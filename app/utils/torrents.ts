@@ -192,6 +192,25 @@ const MEDIA_URL = new RegExp(`\\.(?:${VIDEO_EXTENSIONS.join('|')}|m3u8)(?=$|[?&#
  */
 const SUBTITLE_EXT = /\.(?:srt|ass|ssa|vtt)$/i
 
+/**
+ * Subtitles burned into the picture, and the name says so. That is the film
+ * with somebody else's language over it for two hours, which no subtitle
+ * setting can take off — so it ranks behind every copy without, at any
+ * resolution, and is played only when there is nothing else.
+ * The CJK ones are how Chinese groups say it: embedded, hard subtitles, and
+ * "Chinese subs", which in a release name means painted on.
+ */
+const HARDSUB = /\bhc\b|\bhc-?subs?\b|\bhard-?(?:subs?|coded)\b|\bkor-?subs?\b|内嵌|硬字幕|中字/i
+
+/**
+ * Captured off a player rather than downloaded from the service. Usually a fine
+ * picture, but it is where burned-in subtitles come from *unannounced*: the
+ * best-seeded 1080p of Clayface was a WEBRip with Chinese painted over it and
+ * nothing in its name to say so, beside a WEB-DL — the service's own file —
+ * with nearly as many peers. Only a tiebreak, and only between healthy swarms.
+ */
+const CAPTURE = /\bweb-?rip\b|\bhd-?rip\b/i
+
 /** Never worth playing, however many seeders it has. */
 const JUNK = /\b(?:cam|hdcam|ts|hdts|telesync|telecine|scr|screener|r5)\b/i
 
@@ -491,7 +510,9 @@ export function isAwkward(t: Release) {
  *
  * A copy that gives its tier away is ranked as the tier below rather than
  * dropped — too few bits for the label (`STARVED`), or too few peers to deliver
- * them (`THIN`), or a swarm the source never counted. Demoted and not removed
+ * them (`THIN`), or a swarm the source never counted. Subtitles painted on
+ * (`HARDSUB`) go further, behind everything. Among healthy swarms a service's
+ * own file beats a capture of it (`CAPTURE`). Demoted and not removed
  * because it is still the best thing here when there is nothing under it, which
  * is the whole of the 4k fallback: ask for 2160p, and a 2160p nobody is seeding
  * loses to a healthy 1080p on its own.
@@ -503,21 +524,29 @@ export function isAwkward(t: Release) {
 export function pickBest(list: Release[], maxBytes = MAX_BYTES, compatible = false, room = Number.POSITIVE_INFINITY): Release | null {
   const limit = Math.min(MAX_BYTES, maxBytes)
   const starved = starvedIn(list)
-  const at = (t: Release) => rank(t) + Number(starved(t) || (!t.url && (t.seeders ?? 0) < THIN))
+  const at = (t: Release) => rank(t)
+    + Number(starved(t) || (!t.url && (t.seeders ?? 0) < THIN))
+    + (HARDSUB.test(`${t.name} ${t.file ?? ''}`) ? QUALITY_ORDER.length : 0)
   // A link keeps nothing on the disk, so it always fits.
   const streams = (t: Release) => !t.url && t.bytes > room
-  return [...list]
-    // Neither test applies to a link: there is no swarm to have seeders, and
-    // nothing is written to the disk the budget is protecting. Only a zero the
-    // source actually said is a dead swarm.
-    .filter(t => !!t.url || ((t.seeders ?? 1) > 0 && (!t.bytes || t.bytes <= limit)))
-    .sort((a, b) =>
-      at(a) - at(b)
-      || (compatible ? Number(isAwkward(a)) - Number(isAwkward(b)) : 0)
-      || Number(isBloated(a)) - Number(isBloated(b))
-      || Number(streams(a)) - Number(streams(b))
-      || Number(!a.url) - Number(!b.url)
-      || (b.seeders ?? 0) - (a.seeders ?? 0))[0] ?? null
+  // Neither test applies to a link: there is no swarm to have seeders, and
+  // nothing is written to the disk the budget is protecting. Only a zero the
+  // source actually said is a dead swarm.
+  const usable = list.filter(t => !!t.url || ((t.seeders ?? 1) > 0 && (!t.bytes || t.bytes <= limit)))
+  // A capture loses only to a copy with at least half the peers of the best in
+  // its rank — 2606 against 2832 is the same stream, 40 against 2832 is not.
+  const top = new Map<number, number>()
+  for (const t of usable)
+    top.set(at(t), Math.max(top.get(at(t)) ?? 0, t.seeders ?? 0))
+  const standing = (t: Release) => (t.seeders ?? 0) * 2 < (top.get(at(t)) ?? 0) ? 2 : Number(CAPTURE.test(t.name))
+  return usable.sort((a, b) =>
+    at(a) - at(b)
+    || (compatible ? Number(isAwkward(a)) - Number(isAwkward(b)) : 0)
+    || Number(isBloated(a)) - Number(isBloated(b))
+    || Number(streams(a)) - Number(streams(b))
+    || Number(!a.url) - Number(!b.url)
+    || standing(a) - standing(b)
+    || (b.seeders ?? 0) - (a.seeders ?? 0))[0] ?? null
 }
 
 async function searchOne(base: string, path: string): Promise<Release[]> {

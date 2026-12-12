@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ComponentPublicInstance } from 'vue'
 import type { MediaType } from '~/utils/tmdb'
 import type { Release } from '~/utils/torrents'
 import {
@@ -81,9 +82,9 @@ function tierOf(t: Release) {
 
 const tiers = computed(() => ['all', ...new Set(torrents.value.map(tierOf))])
 
-// Same pick the Play button would make: anything that plays, with a copy this
-// device can keep winning a tie (see `start` in the downloads store).
-const best = computed(() => pickBest(torrents.value, undefined, false, settings.playMode === 'auto' ? downloads.fits : undefined))
+// Same pick the Play button would make: what this player can decode, with a
+// copy this device can keep winning a tie (see `start` in the downloads store).
+const best = computed(() => pickBest(torrents.value, undefined, !hasNativePlayer(), settings.playMode === 'auto' ? downloads.fits : undefined))
 
 /**
  * Too big for the drive to hold at all — a FAT32 stick stops at 4 GiB. Unlike
@@ -104,6 +105,25 @@ const list = computed(() => {
     .filter(t => (tier.value === 'all' || tierOf(t) === tier.value)
       && (!q || `${t.name} ${t.source}`.toLowerCase().includes(q)))
     .sort((a, b) => sort.value === 'size' ? a.bytes - b.bytes : (b.seeders ?? 0) - (a.seeders ?? 0))
+})
+
+/**
+ * A popular film is two hundred releases, and each row is a dozen Vuetify
+ * components: mounting them all at once froze a TV for two seconds, spinner
+ * and all. The rest arrive as the list is scrolled, as Live TV's channels do.
+ */
+const PAGE = 25
+const shown = ref(PAGE)
+const visible = computed(() => list.value.slice(0, shown.value))
+const scroller = useTemplateRef<ComponentPublicInstance>('scroller')
+useInfiniteScroll(() => scroller.value?.$el as HTMLElement | undefined, () => {
+  shown.value += PAGE
+}, {
+  distance: 600,
+  canLoadMore: () => shown.value < list.value.length,
+})
+watch(list, () => {
+  shown.value = PAGE
 })
 
 function playLink(t: Release) {
@@ -184,7 +204,7 @@ async function download(t: Release) {
           />
         </div>
 
-        <v-card-text class="max-h-[60vh] pt-0">
+        <v-card-text ref="scroller" class="max-h-[60vh] pt-0">
           <div v-if="!configured" class="flex flex-col items-center gap-3 py-10 text-center">
             <v-icon :icon="mdiPowerPlugOutline" size="36" class="opacity-40" />
             <span class="max-w-md text-body-medium opacity-70">
@@ -216,7 +236,7 @@ async function download(t: Release) {
                  gives the release name its own line there and the rest of the
                  numbers flow underneath it. -->
             <div
-              v-for="t in list"
+              v-for="t in visible"
               :key="releaseKey(t)"
               class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-2 py-2 hover:bg-surface-container-high/60 focus-within:bg-surface-container-high/60"
             >

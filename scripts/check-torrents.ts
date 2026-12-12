@@ -258,6 +258,27 @@ const sameFilm = [
 ].flatMap(s => toRelease(s) ?? [])
 
 assert.equal(pickBest(sameFilm)!.hash, 'good', 'a starved copy loses its tier, whatever its seeders')
+
+// --- Subtitles nobody can turn off --------------------------------------------
+// Clayface as one source listed it: the best-seeded 1080p was a WEBRip with
+// Chinese burned in and nothing in its name to say so, and the next one down a
+// WEB-DL with nearly as many peers. A capture is where unannounced hard subs
+// come from, so between healthy swarms the service's own file wins — and one
+// that says it is hard-subbed loses to everything.
+const painted = [
+  { name: 'Example\n1080p', title: 'Sintel 2010 1080p WEBRip\n👤 2832 💾 2 GB ⚙️ a', infoHash: 'rip' },
+  { name: 'Example\n1080p', title: 'Sintel.2010.1080p.REPACK.WEB-DL.AAC5.1.H.264-GRP\n👤 2606 💾 3.67 GB ⚙️ b', infoHash: 'webdl' },
+  { name: 'Example\n1080p', title: 'Sintel.2010.1080p.WEB-DL.x264-GRP\n👤 40 💾 2.4 GB ⚙️ c', infoHash: 'lonely' },
+  { name: 'Example\n1080p', title: 'Sintel.2010.1080p.HC.WEB-DL.x264\n👤 9000 💾 2.2 GB ⚙️ d', infoHash: 'hc' },
+  { name: 'Example\n720p', title: 'Sintel.2010.720p.BluRay.x264\n👤 300 💾 1.1 GB ⚙️ e', infoHash: 'sd' },
+].flatMap(s => toRelease(s) ?? [])
+const paint = (...hashes: string[]) => pickBest(painted.filter(t => hashes.includes(t.hash)))?.hash
+assert.equal(paint('rip', 'webdl', 'lonely', 'hc', 'sd'), 'webdl', 'a WEB-DL with nearly the peers beats a WEBRip')
+assert.equal(paint('rip', 'lonely'), 'rip', 'but not one with a fiftieth of them')
+assert.equal(paint('hc', 'sd'), 'sd', 'painted-on subtitles lose to a clean 720p')
+assert.equal(paint('hc'), 'hc', 'and still play when there is nothing else')
+const chinese = toRelease({ name: 'X\n1080p', title: '泥面人.内嵌中字.Sintel.2010.1080p.WEB-DL\n👤 900 💾 2 GB', infoHash: 'cjk' })!
+assert.equal(pickBest([chinese, ...painted.filter(t => t.hash === 'sd')])!.hash, 'sd', 'and so do the ones that say it in Chinese')
 assert.equal(
   pickBest(sameFilm.slice(0, 2))!.hash,
   'mush',

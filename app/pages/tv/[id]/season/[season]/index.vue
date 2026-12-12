@@ -40,6 +40,22 @@ const aired = computed(() => season.value?.episodes
 
 const job = computed(() => downloads.seasons[`${id.value}:${number.value}`])
 
+/**
+ * Episodes mount as they come within a screen of being seen, against the
+ * page's own scroller — see `ahead` on Home for why the root has to be that.
+ * A long season mounted whole was a thousand elements in one 300ms frame on the
+ * test set, nearly all of them below the fold. `ROW` is a row's height at
+ * `sm` and up, so the scrollbar doesn't jump as they arrive.
+ */
+const ROW = 122
+const page = useTemplateRef<HTMLElement>('page')
+const ahead = {
+  get root() {
+    return page.value
+  },
+  rootMargin: '0px 0px 600px 0px',
+}
+
 function downloadSeason() {
   downloads.fetchSeason(id.value, number.value, aired.value, {
     imdbId: show.value?.imdbId,
@@ -49,7 +65,7 @@ function downloadSeason() {
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto pb-12">
+  <div ref="page" class="h-full overflow-y-auto pb-12">
     <div v-if="error" class="flex h-full flex-col items-center justify-center gap-2">
       <v-icon :icon="mdiAlertCircleOutline" color="error" size="40" />
       <span class="text-body-medium opacity-70">{{ $t('Couldn\'t load this season.') }}</span>
@@ -134,14 +150,14 @@ function downloadSeason() {
       </section>
 
       <section class="flex flex-col gap-2 px-4 md:px-6">
-        <episode-row
-          v-for="episode in season?.episodes"
-          :key="episode.number"
-          :show-id="id"
-          :season="number"
-          :episode="episode"
-          :show="show"
-        />
+        <v-lazy v-for="episode in season?.episodes" :key="episode.number" :min-height="ROW" :options="ahead">
+          <episode-row
+            :show-id="id"
+            :season="number"
+            :episode="episode"
+            :show="show"
+          />
+        </v-lazy>
 
         <div
           v-for="n in pending && !season ? 6 : 0"
