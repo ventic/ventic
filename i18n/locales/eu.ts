@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Birkargatu erreprodukzio-zerrendak",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Titulu honetarako bakarrik gogoratzen da. Gainerako guztia Ezarpenak → Audioa erabiliz erreproduzitzen da.",
   "Remove": "Kendu",
+  "Remove from Continue watching": "Kendu «Jarraitu ikusten» zerrendatik",
   "Remove from favourites": "Kendu gogokoetatik",
   "Remove from watchlist": "Kendu ikusteko zerrendatik",
   "Remove this playlist": "Kendu erreprodukzio-zerrenda hau",

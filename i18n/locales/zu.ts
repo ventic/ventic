@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Layisha kabusha izinhlu zokudlala",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Kukhunjulwe kulesi sihloko kuphela. Konke okunye kudlala ngokwe-Izilungiselelo → Umsindo.",
   "Remove": "Susa",
+  "Remove from Continue watching": "Susa ku-\"Qhubeka nokubuka\"",
   "Remove from favourites": "Susa ezintandokazini",
   "Remove from watchlist": "Susa ohlwini lokubuka",
   "Remove this playlist": "Susa lolu hlu lokudlala",

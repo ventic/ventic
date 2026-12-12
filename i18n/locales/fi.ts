@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Lataa soittolistat uudelleen",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Muistetaan vain tälle nimikkeelle. Kaikki muu toistetaan asetuksella Asetukset → Ääni.",
   "Remove": "Poista",
+  "Remove from Continue watching": "Poista ”Jatka katselua” -listalta",
   "Remove from favourites": "Poista suosikeista",
   "Remove from watchlist": "Poista katselulistalta",
   "Remove this playlist": "Poista tämä soittolista",

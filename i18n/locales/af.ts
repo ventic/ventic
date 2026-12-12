@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Herlaai speellyste",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Slegs vir hierdie titel onthou. Instellings → Klank is waarmee alles anders speel.",
   "Remove": "Verwyder",
+  "Remove from Continue watching": "Verwyder uit \"Kyk verder\"",
   "Remove from favourites": "Verwyder uit gunstelinge",
   "Remove from watchlist": "Verwyder uit kyklys",
   "Remove this playlist": "Verwyder hierdie speellys",

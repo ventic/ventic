@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "இயக்கும் பட்டியல்களை மீண்டும் ஏற்று",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "இந்தத் தலைப்புக்கு மட்டும் நினைவில் வைக்கப்படுகிறது. மற்ற அனைத்தும் அமைப்புகள் → ஒலி படி இயங்கும்.",
   "Remove": "அகற்று",
+  "Remove from Continue watching": "\"தொடர்ந்து பார்\" இலிருந்து அகற்று",
   "Remove from favourites": "பிடித்தவற்றிலிருந்து அகற்று",
   "Remove from watchlist": "பார்வைப் பட்டியலிலிருந்து அகற்று",
   "Remove this playlist": "இந்த இயக்கும் பட்டியலை அகற்று",

@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Afspeellijsten opnieuw laden",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Alleen voor deze titel onthouden. Al het andere speelt met Instellingen → Audio.",
   "Remove": "Verwijderen",
+  "Remove from Continue watching": "Verwijderen uit 'Verder kijken'",
   "Remove from favourites": "Uit favorieten verwijderen",
   "Remove from watchlist": "Van de kijklijst verwijderen",
   "Remove this playlist": "Deze afspeellijst verwijderen",

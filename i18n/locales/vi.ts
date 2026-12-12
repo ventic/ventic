@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Tải lại danh sách phát",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Chỉ ghi nhớ cho phim này. Mọi phim khác phát theo Cài đặt → Âm thanh.",
   "Remove": "Bỏ",
+  "Remove from Continue watching": "Bỏ khỏi \"Xem tiếp\"",
   "Remove from favourites": "Bỏ khỏi yêu thích",
   "Remove from watchlist": "Bỏ khỏi danh sách xem",
   "Remove this playlist": "Bỏ danh sách phát này",

@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Recargar listas",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Recordado solo para este título. Todo lo demás se reproduce con Ajustes → Audio.",
   "Remove": "Quitar",
+  "Remove from Continue watching": "Quitar de «Seguir viendo»",
   "Remove from favourites": "Quitar de favoritos",
   "Remove from watchlist": "Quitar de la lista de pendientes",
   "Remove this playlist": "Quitar esta lista",

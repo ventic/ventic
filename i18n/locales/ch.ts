@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Na'nuebu ta'lo i playlist siha",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Manhasso para este na titulo ha'. Settings → Audio i ma'usa para todu i palu.",
   "Remove": "Na'suha",
+  "Remove from Continue watching": "Na'suha ginen \"Sigi umegga'\"",
   "Remove from favourites": "Na'suha ginen i favorite",
   "Remove from watchlist": "Na'suha ginen i watchlist",
   "Remove this playlist": "Na'suha este na playlist",

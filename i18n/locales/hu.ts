@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Lejátszási listák újratöltése",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Csak ehhez a címhez jegyezve. Minden más a Beállítások → Hang szerint szól.",
   "Remove": "Eltávolítás",
+  "Remove from Continue watching": "Eltávolítás a „Nézd tovább” sorból",
   "Remove from favourites": "Eltávolítás a kedvencekből",
   "Remove from watchlist": "Eltávolítás a megnézendőkből",
   "Remove this playlist": "Lejátszási lista eltávolítása",

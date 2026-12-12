@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Перезавантажити плейлисти",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Запам'ятовано лише для цього фільму. Усе інше відтворюється за Налаштування → Звук.",
   "Remove": "Прибрати",
+  "Remove from Continue watching": "Прибрати з «Продовжити перегляд»",
   "Remove from favourites": "Прибрати з обраного",
   "Remove from watchlist": "Прибрати зі списку перегляду",
   "Remove this playlist": "Прибрати цей плейлист",

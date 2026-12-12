@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "プレイリストを再読み込み",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "このタイトルにだけ記憶されます。ほかはすべて設定 → 音声の内容で再生されます。",
   "Remove": "削除",
+  "Remove from Continue watching": "「続きを見る」から削除",
   "Remove from favourites": "お気に入りから削除",
   "Remove from watchlist": "ウォッチリストから削除",
   "Remove this playlist": "このプレイリストを削除",

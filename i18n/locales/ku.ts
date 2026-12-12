@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Lîsteyên lêdanê ji nû ve bar bike",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Tenê ji bo vê sernavê tê bibîranîn. Her tiştê din bi Mîheng → Deng tê lîstin.",
   "Remove": "Rake",
+  "Remove from Continue watching": "Ji \"Berdewamî temaşeyê bike\" rake",
   "Remove from favourites": "Ji bijareyan rake",
   "Remove from watchlist": "Ji lîsteya temaşeyê rake",
   "Remove this playlist": "Vê lîsteya lêdanê rake",

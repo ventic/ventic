@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Ponovno učitaj popise",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Zapamćeno samo za ovaj naslov. Sve ostalo svira prema Postavke → Zvuk.",
   "Remove": "Ukloni",
+  "Remove from Continue watching": "Ukloni iz „Nastavi gledati”",
   "Remove from favourites": "Ukloni iz favorita",
   "Remove from watchlist": "Ukloni s popisa za gledanje",
   "Remove this playlist": "Ukloni ovaj popis",

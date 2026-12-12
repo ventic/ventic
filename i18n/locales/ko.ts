@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "재생목록 다시 불러오기",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "이 작품에만 기억됩니다. 나머지는 모두 설정 → 오디오 대로 재생됩니다.",
   "Remove": "제거",
+  "Remove from Continue watching": "'이어서 보기'에서 제거",
   "Remove from favourites": "즐겨찾기에서 제거",
   "Remove from watchlist": "볼 목록에서 제거",
   "Remove this playlist": "이 재생목록 제거",

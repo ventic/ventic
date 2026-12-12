@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "重新加载播放列表",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "仅对这一部记住。其他影片都按设置 → 音频播放。",
   "Remove": "移除",
+  "Remove from Continue watching": "从“继续观看”中移除",
   "Remove from favourites": "从收藏中移除",
   "Remove from watchlist": "从待看列表中移除",
   "Remove this playlist": "移除此播放列表",

@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Iš naujo įkelti grojaraščius",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Įsimenama tik šiam pavadinimui. Visa kita groja pagal Nustatymai → Garsas.",
   "Remove": "Pašalinti",
+  "Remove from Continue watching": "Pašalinti iš „Tęsti žiūrėjimą“",
   "Remove from favourites": "Pašalinti iš mėgstamų",
   "Remove from watchlist": "Pašalinti iš žiūrėjimo sąrašo",
   "Remove this playlist": "Pašalinti šį grojaraštį",

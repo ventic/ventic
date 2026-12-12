@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Znova naloži sezname predvajanja",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Zapomnjeno samo za ta naslov. Vse drugo se predvaja po Nastavitve → Zvok.",
   "Remove": "Odstrani",
+  "Remove from Continue watching": "Odstrani iz »Nadaljuj z ogledom«",
   "Remove from favourites": "Odstrani iz priljubljenih",
   "Remove from watchlist": "Odstrani s seznama za ogled",
   "Remove this playlist": "Odstrani ta seznam predvajanja",

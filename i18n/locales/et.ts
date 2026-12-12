@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Laadi esitusloendid uuesti",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Meelde jäetud ainult selle pealkirja jaoks. Kõik muu mängib seadega Seaded → Heli.",
   "Remove": "Eemalda",
+  "Remove from Continue watching": "Eemalda jaotisest „Jätka vaatamist”",
   "Remove from favourites": "Eemalda lemmikutest",
   "Remove from watchlist": "Eemalda vaatamisnimekirjast",
   "Remove this playlist": "Eemalda see esitusloend",

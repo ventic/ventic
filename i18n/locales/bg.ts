@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Презареди плейлистите",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Запомнено само за това заглавие. Всичко останало се възпроизвежда с Настройки → Звук.",
   "Remove": "Премахни",
+  "Remove from Continue watching": "Премахни от „Продължи гледането“",
   "Remove from favourites": "Премахни от любими",
   "Remove from watchlist": "Премахни от списъка за гледане",
   "Remove this playlist": "Премахни този плейлист",

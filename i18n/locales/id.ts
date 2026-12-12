@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Muat ulang daftar putar",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Diingat untuk judul ini saja. Semua yang lain diputar dengan Pengaturan → Audio.",
   "Remove": "Hapus",
+  "Remove from Continue watching": "Hapus dari \"Lanjutkan menonton\"",
   "Remove from favourites": "Hapus dari favorit",
   "Remove from watchlist": "Hapus dari daftar tonton",
   "Remove this playlist": "Hapus daftar putar ini",

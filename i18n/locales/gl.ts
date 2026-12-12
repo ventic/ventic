@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Recargar as listas",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Lembrado só para este título. Todo o demais reprodúcese con Axustes → Son.",
   "Remove": "Quitar",
+  "Remove from Continue watching": "Quitar de «Seguir vendo»",
   "Remove from favourites": "Quitar dos favoritos",
   "Remove from watchlist": "Quitar da lista de pendentes",
   "Remove this playlist": "Quitar esta lista",

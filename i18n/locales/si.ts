@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "වාදන ලැයිස්තු නැවත පූරණය කරන්න",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "මෙම මාතෘකාවට පමණක් මතක තබා ගනී. අනෙක් සියල්ල සැකසුම් → ශ්‍රව්‍ය අනුව වාදනය වේ.",
   "Remove": "ඉවත් කරන්න",
+  "Remove from Continue watching": "\"නැරඹීම දිගටම කරන්න\" වෙතින් ඉවත් කරන්න",
   "Remove from favourites": "ප්‍රියතමයන්ගෙන් ඉවත් කරන්න",
   "Remove from watchlist": "නැරඹීමේ ලැයිස්තුවෙන් ඉවත් කරන්න",
   "Remove this playlist": "මෙම වාදන ලැයිස්තුව ඉවත් කරන්න",

@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Ath-luchdaich na liostaichean-cluich",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Air a chumail nan cuimhne dhan tiotal seo a-mhàin. 'S e Roghainnean → Fuaim a chluicheas a h-uile càil eile.",
   "Remove": "Thoir air falbh",
+  "Remove from Continue watching": "Thoir air falbh o \"Lean air a' coimhead\"",
   "Remove from favourites": "Thoir air falbh o na h-annsachdan",
   "Remove from watchlist": "Thoir air falbh on liosta chòimhid",
   "Remove this playlist": "Thoir air falbh an liosta-chluich seo",

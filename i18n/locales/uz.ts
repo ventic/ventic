@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Ijro roʻyxatlarini qayta yuklash",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Faqat shu nom uchun eslab qolinadi. Qolgan hammasi Sozlamalar → Ovoz boʻyicha ijro etiladi.",
   "Remove": "Olib tashlash",
+  "Remove from Continue watching": "“Koʻrishni davom ettirish”dan olib tashlash",
   "Remove from favourites": "Sevimlilardan olib tashlash",
   "Remove from watchlist": "Koʻrish roʻyxatidan olib tashlash",
   "Remove this playlist": "Bu ijro roʻyxatini olib tashlash",

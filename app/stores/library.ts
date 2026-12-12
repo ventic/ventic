@@ -45,6 +45,12 @@ export const useLibraryStore = defineStore('library', () => {
   const favouriteChannels = useLocalStorage<Record<string, number>>(scoped('ventic.liveFavourites'), {})
 
   /**
+   * Titles taken off Continue watching, titleKey -> when (see `continuing`).
+   * Never tombstoned: an entry older than the title's last play is inert.
+   */
+  const hidden = useLocalStorage<Record<string, number>>(scoped('ventic.hidden'), {})
+
+  /**
    * What this device has deleted, `<map>:<entry>` -> when. Only sync reads it
    * (see utils/sync.ts): a merge is two libraries put together entry by entry,
    * and an entry that is simply *absent* from one of them is indistinguishable
@@ -193,7 +199,17 @@ export const useLibraryStore = defineStore('library', () => {
   // the Watchlist render, so dropping an entry here is watch state that exists and
   // is invisible — which is what a sync looks like when it appears to do nothing.
   const resumeRow = computed(() =>
-    continuing(progress.value, media.value).map(e => ({ ...e, media: media.value[e.title] ?? placeholder(e.title) })))
+    continuing(progress.value, media.value, hidden.value).map(e => ({ ...e, media: media.value[e.title] ?? placeholder(e.title) })))
+
+  function isResuming(m: Pick<Media, 'id' | 'type'>) {
+    const key = titleKey(m.type, m.id)
+    return resumeRow.value.some(e => e.title === key)
+  }
+
+  /** Off Continue watching until it is played again. */
+  function hideResume(m: Pick<Media, 'id' | 'type'>) {
+    hidden.value[titleKey(m.type, m.id)] = Date.now()
+  }
 
   const history = computed(() =>
     playedTitles(progress.value).map(key => media.value[key] ?? placeholder(key)))
@@ -325,6 +341,7 @@ export const useLibraryStore = defineStore('library', () => {
     favourites.value = {}
     watchlist.value = {}
     favouriteChannels.value = {}
+    hidden.value = {}
     forget(...gone)
   }
 
@@ -338,6 +355,8 @@ export const useLibraryStore = defineStore('library', () => {
     remember,
     updateSeasons,
     resumeRow,
+    isResuming,
+    hideResume,
     history,
     favouriteList,
     watchlistItems,

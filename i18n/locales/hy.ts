@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Վերաբեռնել նվագացանկերը",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Հիշվում է միայն այս վերնագրի համար։ Մնացած ամեն ինչը նվագարկվում է Կարգավորումներ → Ձայն-ի համաձայն։",
   "Remove": "Հեռացնել",
+  "Remove from Continue watching": "Հեռացնել «Շարունակել դիտումը» բաժնից",
   "Remove from favourites": "Հեռացնել ընտրյալներից",
   "Remove from watchlist": "Հեռացնել դիտելու ցանկից",
   "Remove this playlist": "Հեռացնել այս նվագացանկը",

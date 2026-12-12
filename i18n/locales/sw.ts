@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Pakia upya orodha za kucheza",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Hukumbukwa kwa kichwa hiki pekee. Kila kitu kingine hucheza kwa Mipangilio → Sauti.",
   "Remove": "Ondoa",
+  "Remove from Continue watching": "Ondoa kwenye \"Endelea kutazama\"",
   "Remove from favourites": "Ondoa kwenye vipendwa",
   "Remove from watchlist": "Ondoa kwenye orodha ya kutazama",
   "Remove this playlist": "Ondoa orodha hii ya kucheza",

@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "ಪ್ಲೇಪಟ್ಟಿಗಳನ್ನು ಮತ್ತೆ ಲೋಡ್ ಮಾಡಿ",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "ಈ ಶೀರ್ಷಿಕೆಗೆ ಮಾತ್ರ ನೆನಪಿಡಲಾಗಿದೆ. ಉಳಿದೆಲ್ಲವೂ ಸೆಟ್ಟಿಂಗ್‌ಗಳು → ಆಡಿಯೊ ಪ್ರಕಾರ ಪ್ಲೇ ಆಗುತ್ತದೆ.",
   "Remove": "ತೆಗೆದುಹಾಕಿ",
+  "Remove from Continue watching": "\"ನೋಡುವುದನ್ನು ಮುಂದುವರಿಸಿ\" ಪಟ್ಟಿಯಿಂದ ತೆಗೆದುಹಾಕಿ",
   "Remove from favourites": "ಮೆಚ್ಚಿನವುಗಳಿಂದ ತೆಗೆದುಹಾಕಿ",
   "Remove from watchlist": "ವೀಕ್ಷಣಾ ಪಟ್ಟಿಯಿಂದ ತೆಗೆದುಹಾಕಿ",
   "Remove this playlist": "ಈ ಪ್ಲೇಪಟ್ಟಿಯನ್ನು ತೆಗೆದುಹಾಕಿ",

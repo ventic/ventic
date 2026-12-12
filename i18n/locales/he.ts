@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "טען מחדש רשימות השמעה",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "נשמר עבור הכותר הזה בלבד. כל השאר מתנגן לפי הגדרות → שמע.",
   "Remove": "הסר",
+  "Remove from Continue watching": "הסר מ\"המשך לצפות\"",
   "Remove from favourites": "הסר מהמועדפים",
   "Remove from watchlist": "הסר מרשימת הצפייה",
   "Remove this playlist": "הסר את רשימת ההשמעה הזאת",

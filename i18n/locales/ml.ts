@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "പ്ലേലിസ്റ്റുകൾ വീണ്ടും ലോഡ് ചെയ്യുക",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "ഈ ശീർഷകത്തിന് മാത്രം ഓർത്തുവയ്ക്കുന്നു. ബാക്കിയെല്ലാം ക്രമീകരണങ്ങൾ → ഓഡിയോ പ്രകാരം പ്ലേ ചെയ്യും.",
   "Remove": "നീക്കം ചെയ്യുക",
+  "Remove from Continue watching": "\"കാണൽ തുടരുക\" എന്നതിൽ നിന്ന് നീക്കുക",
   "Remove from favourites": "പ്രിയപ്പെട്ടവയിൽ നിന്ന് നീക്കുക",
   "Remove from watchlist": "കാണാനുള്ള പട്ടികയിൽ നിന്ന് നീക്കുക",
   "Remove this playlist": "ഈ പ്ലേലിസ്റ്റ് നീക്കം ചെയ്യുക",

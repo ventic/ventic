@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Znova načítať playlisty",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Zapamätané len pre tento titul. Všetko ostatné hrá podľa Nastavenia → Zvuk.",
   "Remove": "Odstrániť",
+  "Remove from Continue watching": "Odstrániť z „Pokračovať v pozeraní“",
   "Remove from favourites": "Odstrániť z obľúbených",
   "Remove from watchlist": "Odstrániť zo zoznamu na pozretie",
   "Remove this playlist": "Odstrániť tento playlist",

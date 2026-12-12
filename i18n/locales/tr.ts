@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Oynatma listelerini yeniden yükle",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Yalnızca bu başlık için hatırlanır. Diğer her şey Ayarlar → Ses ile oynatılır.",
   "Remove": "Kaldır",
+  "Remove from Continue watching": "\"İzlemeye devam et\" listesinden kaldır",
   "Remove from favourites": "Favorilerden kaldır",
   "Remove from watchlist": "İzleme listesinden kaldır",
   "Remove this playlist": "Bu oynatma listesini kaldır",

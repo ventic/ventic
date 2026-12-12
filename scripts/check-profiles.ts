@@ -173,7 +173,7 @@ const source = (path: string) => readFileSync(new URL(`../${path}`, import.meta.
 
 // Every map of a library has to be the profile's, or two people share a history.
 const library = source('app/stores/library.ts')
-for (const name of ['media', 'progress', 'favourites', 'watchlist', 'liveFavourites', 'deleted'])
+for (const name of ['media', 'progress', 'favourites', 'watchlist', 'liveFavourites', 'hidden', 'deleted'])
   assert.ok(library.includes(`scoped('ventic.${name}')`), `ventic.${name} must go through scoped()`)
 
 // And the machine's settings have to stay the machine's: a child's profile with

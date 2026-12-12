@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Ойнату тізімдерін қайта жүктеу",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Тек осы атау үшін есте сақталады. Қалғанының бәрі Параметрлер → Дыбыс бойынша ойнатылады.",
   "Remove": "Жою",
+  "Remove from Continue watching": "«Көруді жалғастыру» тізімінен алу",
   "Remove from favourites": "Таңдаулылардан алу",
   "Remove from watchlist": "Көру тізімінен алу",
   "Remove this playlist": "Осы ойнату тізімін жою",

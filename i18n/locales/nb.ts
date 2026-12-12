@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Last spillelistene på nytt",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Husket for denne tittelen alene. Alt annet spilles med Innstillinger → Lyd.",
   "Remove": "Fjern",
+  "Remove from Continue watching": "Fjern fra «Fortsett å se»",
   "Remove from favourites": "Fjern fra favoritter",
   "Remove from watchlist": "Fjern fra ønskelisten",
   "Remove this playlist": "Fjern denne spillelisten",

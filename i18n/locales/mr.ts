@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "प्लेलिस्ट पुन्हा लोड करा",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "फक्त याच शीर्षकासाठी लक्षात ठेवलं आहे. बाकी सगळं सेटिंग्ज → ऑडिओ प्रमाणे चालतं.",
   "Remove": "काढा",
+  "Remove from Continue watching": "\"पाहणे सुरू ठेवा\" मधून काढा",
   "Remove from favourites": "आवडत्यांमधून काढा",
   "Remove from watchlist": "पाहण्याच्या यादीतून काढा",
   "Remove this playlist": "ही प्लेलिस्ट काढा",

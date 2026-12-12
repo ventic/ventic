@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Athluchtaigh na seinmliostaí",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Cuimhnítear air don teideal seo amháin. Is é Socruithe → Fuaim a sheinneann gach rud eile.",
   "Remove": "Bain",
+  "Remove from Continue watching": "Bain de \"Lean ort ag féachaint\"",
   "Remove from favourites": "Bain ó na ceanáin",
   "Remove from watchlist": "Bain ón liosta faire",
   "Remove this playlist": "Bain an seinmliosta seo",

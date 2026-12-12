@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Dib u soo rar liisaska ciyaarista",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Waxaa loo xasuustaa cinwaankan oo keliya. Wax kastoo kale waxay ku shaqeeyaan Dejinta → Cod.",
   "Remove": "Ka saar",
+  "Remove from Continue watching": "Ka saar \"Sii wad daawashada\"",
   "Remove from favourites": "Ka saar kuwa la jecel yahay",
   "Remove from watchlist": "Ka saar liiska daawashada",
   "Remove this playlist": "Ka saar liiskan ciyaarista",

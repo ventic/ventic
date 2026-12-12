@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Läs om spellistor",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Ihågkommet för den här titeln enbart. Allt annat spelas med Inställningar → Ljud.",
   "Remove": "Ta bort",
+  "Remove from Continue watching": "Ta bort från ”Fortsätt titta”",
   "Remove from favourites": "Ta bort från favoriter",
   "Remove from watchlist": "Ta bort från bevakningslistan",
   "Remove this playlist": "Ta bort den här spellistan",

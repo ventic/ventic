@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "I-reload ang mga playlist",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Naaalala para sa pamagat na ito lamang. Ang lahat ng iba ay tumutugtog ayon sa Mga setting → Audio.",
   "Remove": "Alisin",
+  "Remove from Continue watching": "Alisin sa \"Ipagpatuloy ang panonood\"",
   "Remove from favourites": "Alisin sa mga paborito",
   "Remove from watchlist": "Alisin sa watchlist",
   "Remove this playlist": "Alisin ang playlist na ito",

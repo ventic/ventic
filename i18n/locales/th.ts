@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "โหลดเพลย์ลิสต์ใหม่",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "จำไว้เฉพาะเรื่องนี้เท่านั้น เรื่องอื่นทั้งหมดเล่นตาม การตั้งค่า → เสียง",
   "Remove": "เอาออก",
+  "Remove from Continue watching": "เอาออกจาก \"ดูต่อ\"",
   "Remove from favourites": "เอาออกจากรายการโปรด",
   "Remove from watchlist": "เอาออกจากรายการที่จะดู",
   "Remove this playlist": "เอาเพลย์ลิสต์นี้ออก",

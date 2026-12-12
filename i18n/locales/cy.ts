@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Ail-lwytho'r rhestrau chwarae",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Wedi'i gofio ar gyfer y teitl hwn yn unig. Gosodiadau → Sain yw'r hyn y mae popeth arall yn chwarae gydag ef.",
   "Remove": "Tynnu",
+  "Remove from Continue watching": "Tynnu o \"Parhau i wylio\"",
   "Remove from favourites": "Tynnu o'r ffefrynnau",
   "Remove from watchlist": "Tynnu o'r rhestr wylio",
   "Remove this playlist": "Tynnu'r rhestr chwarae hon",

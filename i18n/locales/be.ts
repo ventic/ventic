@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Перазагрузіць плэйлісты",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Запомнена толькі для гэтай назвы. Усё астатняе прайграецца з Налады → Аўдыя.",
   "Remove": "Выдаліць",
+  "Remove from Continue watching": "Выдаліць з «Працягнуць прагляд»",
   "Remove from favourites": "Выдаліць з абранага",
   "Remove from watchlist": "Выдаліць са спіса прагляду",
   "Remove this playlist": "Выдаліць гэты плэйліст",

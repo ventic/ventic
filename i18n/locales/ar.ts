@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "إعادة تحميل قوائم التشغيل",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "محفوظ لهذا العنوان وحده. الإعدادات → الصوت هي ما يعمل به كل ما عداه.",
   "Remove": "إزالة",
+  "Remove from Continue watching": "إزالة من «متابعة المشاهدة»",
   "Remove from favourites": "إزالة من المفضلة",
   "Remove from watchlist": "إزالة من قائمة المشاهدة",
   "Remove this playlist": "إزالة قائمة التشغيل هذه",

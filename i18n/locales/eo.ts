@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Reŝargi ludlistojn",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Memorita nur por ĉi tiu titolo. Agordoj → Aŭdio estas tio, per kio ludas ĉio alia.",
   "Remove": "Forigi",
+  "Remove from Continue watching": "Forigi el «Daŭrigi spektadon»",
   "Remove from favourites": "Forigi el preferaĵoj",
   "Remove from watchlist": "Forigi el la rigardolisto",
   "Remove this playlist": "Forigi ĉi tiun ludliston",

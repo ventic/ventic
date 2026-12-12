@@ -193,8 +193,13 @@ export function watchedInSeason(progress: Record<string, Progress>, showId: numb
  * What "Continue watching" lists: everything part-way through, newest first,
  * and only one card per title — being six episodes into a show is one thing to
  * carry on with, not six.
+ *
+ * `hidden` is titleKey -> when it was taken off the row. A title stays off
+ * until something of it is played after that, so a show dropped half-way
+ * keeps its watched episodes and History, and picking it up again needs no
+ * undo.
  */
-export function continuing(progress: Record<string, Progress>, media: Record<string, Media> = {}) {
+export function continuing(progress: Record<string, Progress>, media: Record<string, Media> = {}, hidden: Record<string, number> = {}) {
   const seen = new Set<string>()
   return Object.entries(progress)
     .sort((a, b) => b[1].at - a[1].at)
@@ -202,6 +207,11 @@ export function continuing(progress: Record<string, Progress>, media: Record<str
       const { title, type, id, season, episode } = parseKey(key)
       if (seen.has(title))
         return []
+      // Newest first, so this is the title's latest play: nothing since the hide.
+      if (p.at <= (hidden[title] ?? 0)) {
+        seen.add(title)
+        return []
+      }
 
       if (resumable(p.position, p.duration)) {
         seen.add(title)

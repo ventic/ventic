@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Reîncarcă listele de redare",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Reținut doar pentru acest titlu. Tot restul se redă cu Setări → Audio.",
   "Remove": "Elimină",
+  "Remove from Continue watching": "Elimină din „Continuă vizionarea”",
   "Remove from favourites": "Elimină din favorite",
   "Remove from watchlist": "Elimină din lista de vizionat",
   "Remove this playlist": "Elimină această listă",

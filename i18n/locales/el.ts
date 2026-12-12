@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Επαναφόρτωση λιστών αναπαραγωγής",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Αποθηκεύεται μόνο γι' αυτόν τον τίτλο. Όλα τα υπόλοιπα παίζουν με Ρυθμίσεις → Ήχος.",
   "Remove": "Αφαίρεση",
+  "Remove from Continue watching": "Αφαίρεση από τη «Συνέχεια παρακολούθησης»",
   "Remove from favourites": "Αφαίρεση από τα αγαπημένα",
   "Remove from watchlist": "Αφαίρεση από τη λίστα παρακολούθησης",
   "Remove this playlist": "Αφαίρεση αυτής της λίστας",

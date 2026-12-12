@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Перезагрузить плейлисты",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Запомнено только для этого фильма. Всё остальное воспроизводится по Настройки → Аудио.",
   "Remove": "Удалить",
+  "Remove from Continue watching": "Удалить из «Продолжить просмотр»",
   "Remove from favourites": "Удалить из избранного",
   "Remove from watchlist": "Удалить из списка просмотра",
   "Remove this playlist": "Удалить этот плейлист",

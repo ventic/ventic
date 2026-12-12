@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Ringarko listat e luajtjes",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Mbahet mend vetëm për këtë titull. Gjithçka tjetër luan me Cilësimet → Audio.",
   "Remove": "Hiq",
+  "Remove from Continue watching": "Hiq nga \"Vazhdo shikimin\"",
   "Remove from favourites": "Hiq nga të preferuarat",
   "Remove from watchlist": "Hiq nga lista për shikim",
   "Remove this playlist": "Hiqe këtë listë luajtjeje",

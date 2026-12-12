@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "ప్లేజాబితాలను మళ్లీ లోడ్ చేయి",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "ఈ శీర్షికకు మాత్రమే గుర్తుంచుకుంటుంది. మిగతావన్నీ సెట్టింగ్‌లు → ఆడియో ప్రకారం ఆడతాయి.",
   "Remove": "తీసివేయి",
+  "Remove from Continue watching": "\"చూడటం కొనసాగించు\" నుండి తీసివేయి",
   "Remove from favourites": "ఇష్టమైనవాటి నుండి తీసివేయి",
   "Remove from watchlist": "చూడాల్సిన జాబితా నుండి తీసివేయి",
   "Remove this playlist": "ఈ ప్లేజాబితాను తీసివేయి",

@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "প্লেলিস্ট আবার লোড করুন",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "শুধু এই শিরোনামের জন্য মনে রাখা হয়েছে। বাকি সব কিছু চলে সেটিংস → অডিও অনুযায়ী।",
   "Remove": "সরান",
+  "Remove from Continue watching": "\"দেখা চালিয়ে যান\" থেকে সরান",
   "Remove from favourites": "পছন্দ থেকে সরান",
   "Remove from watchlist": "দেখার তালিকা থেকে সরান",
   "Remove this playlist": "এই প্লেলিস্ট সরান",

@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Torna a carregar les llistes",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Recordat només per a aquest títol. La resta es reprodueix amb Configuració → Àudio.",
   "Remove": "Elimina",
+  "Remove from Continue watching": "Treu de «Continua mirant»",
   "Remove from favourites": "Treu dels preferits",
   "Remove from watchlist": "Treu de la llista per veure",
   "Remove this playlist": "Elimina aquesta llista",

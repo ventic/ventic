@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Media } from '~/utils/tmdb'
-import { mdiBookmark, mdiBookmarkOutline, mdiEye, mdiEyeOutline, mdiHeart, mdiHeartOutline, mdiInformationOutline, mdiPlay } from '@mdi/js'
+import { mdiBookmark, mdiBookmarkOutline, mdiEye, mdiEyeOutline, mdiHeart, mdiHeartOutline, mdiInformationOutline, mdiPlay, mdiPlaylistRemove } from '@mdi/js'
 
 /**
  * What a card can do besides open: play, favourite, watchlist, watched. On a
@@ -10,6 +10,9 @@ import { mdiBookmark, mdiBookmarkOutline, mdiEye, mdiEyeOutline, mdiHeart, mdiHe
  * finger held on the card, or a held OK — one `contextmenu` event for all
  * three, since the WebView fires it for a long press and MainActivity fires it
  * for a held OK (`window.__tvHold`).
+ *
+ * A title on Continue watching also gets a way off it, which no card has a
+ * button for.
  *
  * Mounted once, in the layout: `ui.menuFor` is the card that asked.
  */
@@ -57,6 +60,7 @@ function act(fn: (media: Media) => unknown) {
 const favourite = computed(() => !!shown.value && library.isFavourite(shown.value))
 const listed = computed(() => !!shown.value && library.inWatchlist(shown.value))
 const watched = computed(() => !!shown.value && library.isWatched(shown.value))
+const resuming = computed(() => !!shown.value && library.isResuming(shown.value))
 </script>
 
 <template>
@@ -98,6 +102,13 @@ const watched = computed(() => !!shown.value && library.isWatched(shown.value))
           :title="watched ? $t('Mark unwatched') : $t('Mark watched')"
           rounded="lg"
           @click="act(m => library.toggleWatched(m))"
+        />
+        <v-list-item
+          v-if="resuming"
+          :prepend-icon="mdiPlaylistRemove"
+          :title="$t('Remove from Continue watching')"
+          rounded="lg"
+          @click="act(m => library.hideResume(m))"
         />
       </v-list>
     </v-card>

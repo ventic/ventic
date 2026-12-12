@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Adkargañ ar rolloù lenn",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Dalc'het e soñj evit an titl-mañ hepken. Arventennoù → Aodio a vez implijet evit kement all.",
   "Remove": "Lemel",
+  "Remove from Continue watching": "Lemel eus \"Kenderc'hel da sellet\"",
   "Remove from favourites": "Lemel eus ar pennrolloù",
   "Remove from watchlist": "Lemel eus ar roll sellet",
   "Remove this playlist": "Lemel ar roll lenn-mañ",

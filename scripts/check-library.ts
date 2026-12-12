@@ -230,6 +230,16 @@ assert.deepEqual(continuing(whole, shows), [])
 // A finished film has nowhere to roll over to.
 assert.deepEqual(continuing({ 'movie:27205': entry(HOUR, HOUR, 900, true) }, shows), [])
 
+// Taken off the row: gone, older episodes and the rollover included, until
+// something of it is played after the hide.
+assert.deepEqual(continuing(stored, {}, { 'tv:1396': 2000 }).map(e => e.key), ['movie:603'])
+assert.deepEqual(continuing(finale, shows, { 'tv:1396': 900 }), [], 'a hidden show does not roll over either')
+assert.deepEqual(
+  continuing({ ...stored, 'tv:1396:2:4': entry(600, HOUR, 3000) }, {}, { 'tv:1396': 2000 }).map(e => e.key),
+  ['tv:1396:2:4', 'movie:603'],
+  'playing it again puts it back',
+)
+
 // --- The bar under a card -----------------------------------------------------
 // A film measures the file; a show measures the show. The second is the whole
 // point: after a finale the file position is 100% of something already seen.

@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Muat semula senarai main",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Diingat untuk tajuk ini sahaja. Semua yang lain dimainkan dengan Tetapan → Audio.",
   "Remove": "Buang",
+  "Remove from Continue watching": "Buang daripada \"Teruskan menonton\"",
   "Remove from favourites": "Buang daripada kegemaran",
   "Remove from watchlist": "Buang daripada senarai tontonan",
   "Remove this playlist": "Buang senarai main ini",

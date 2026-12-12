@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Pārlādēt atskaņošanas sarakstus",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Iegaumēts tikai šim nosaukumam. Viss pārējais atskaņojas pēc Iestatījumi → Audio.",
   "Remove": "Noņemt",
+  "Remove from Continue watching": "Noņemt no “Turpināt skatīties”",
   "Remove from favourites": "Noņemt no izlases",
   "Remove from watchlist": "Noņemt no skatīšanās saraksta",
   "Remove this playlist": "Noņemt šo atskaņošanas sarakstu",

@@ -62,7 +62,7 @@ const NEVER = new Set(['cached', 'local', 'downloadDir', 'touched', 'peakUpload'
  * profiles travel with their libraries, and the PIN with the profiles it locks,
  * or another screen would get a child's profile with nothing guarding it.
  */
-const LIBRARY = new Set(['media', 'progress', 'favourites', 'watchlist', 'liveFavourites', 'deleted', 'profiles', 'pin'])
+const LIBRARY = new Set(['media', 'progress', 'favourites', 'watchlist', 'liveFavourites', 'hidden', 'deleted', 'profiles', 'pin'])
 
 /**
  * Maps whose entries carry their own timestamp, so two libraries merge entry by
@@ -70,7 +70,7 @@ const LIBRARY = new Set(['media', 'progress', 'favourites', 'watchlist', 'liveFa
  * `library.ts` writes its tombstones under exactly these — see `forget` there.
  * The profile registry is one too, carrying its own tombstones as `gone`.
  */
-const TIMED = new Set(['progress', 'favourites', 'watchlist', 'liveFavourites', 'profiles'])
+const TIMED = new Set(['progress', 'favourites', 'watchlist', 'liveFavourites', 'hidden', 'profiles'])
 
 /** Deletions this device knows about, `<map>:<entry>` -> when. One per profile. */
 export const DELETED = `${PREFIX}deleted`

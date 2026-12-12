@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "დასაკრავი სიების თავიდან ჩატვირთვა",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "დამახსოვრებულია მხოლოდ ამ სათაურისთვის. დანარჩენი ყველაფერი პარამეტრები → ხმა-ს მიხედვით უკრავს.",
   "Remove": "წაშლა",
+  "Remove from Continue watching": "წაშლა სიიდან „ყურების გაგრძელება“",
   "Remove from favourites": "რჩეულებიდან წაშლა",
   "Remove from watchlist": "სანახავი სიიდან წაშლა",
   "Remove this playlist": "ამ დასაკრავი სიის წაშლა",

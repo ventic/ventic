@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "Recargar las listas de lectura",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "Memorizat solament per aqueste títol. Tot lo demai se legís amb Paramètres → Àudio.",
   "Remove": "Levar",
+  "Remove from Continue watching": "Levar de « Contunhar de gaitar »",
   "Remove from favourites": "Levar dels favorits",
   "Remove from watchlist": "Levar de la lista de visionatge",
   "Remove this playlist": "Levar aquesta lista de lectura",

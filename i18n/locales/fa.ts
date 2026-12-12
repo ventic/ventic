@@ -506,6 +506,7 @@ export default {
   "Reload playlists": "بارگذاری دوبارهٔ فهرست‌های پخش",
   "Remembered for this title alone. Settings → Audio is what everything else plays with.": "فقط برای همین عنوان به خاطر سپرده می‌شود. بقیهٔ فیلم‌ها با تنظیمات → صدا پخش می‌شوند.",
   "Remove": "حذف",
+  "Remove from Continue watching": "حذف از «ادامهٔ تماشا»",
   "Remove from favourites": "حذف از علاقه‌مندی‌ها",
   "Remove from watchlist": "حذف از فهرست تماشا",
   "Remove this playlist": "برداشتن این فهرست پخش",
