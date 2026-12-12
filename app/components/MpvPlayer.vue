@@ -474,21 +474,27 @@ type SubTab = typeof SUB_TABS[number]['value']
 /** Choosing is what the subtitle panel is opened for, so it always opens there. */
 const subTab = ref<SubTab>('language')
 /**
- * The tab whose rows are on screen, one painted frame behind `subTab`: the tab
- * row answers a press at once and the rows follow, where before a press showed
- * nothing until the whole next tab was built. A tab once built is only hidden
- * until the panel closes (`built`), so going back is free — and it is Language
- * you go back to, a row and a flag per language, the dearest of the three.
+ * The tab whose rows are on screen. The first visit to a tab is one painted
+ * frame behind `subTab`: the tab row answers a press at once and the rows
+ * follow, where before a press showed nothing until the whole next tab was
+ * built. A tab once built is only hidden until the panel closes (`built`), so
+ * going back to Appearance or Timing is a `v-show` and goes in the same frame
+ * as the tab: on the test TV a frame of this panel is ~100ms of paint, and
+ * waiting for a second one put their rows 250ms behind the press, where now
+ * they arrive at 120-200. Language stays a frame behind: a row and a flag per
+ * language, it is ~300ms to show however it is done, and sharing the frame only
+ * took the tab's own answer from 90ms to 300.
  */
 const pane = ref<SubTab>('language')
 const built = reactive(new Set<SubTab>(['language']))
-watch(subTab, () => requestAnimationFrame(() => setTimeout(() => {
+function showPane() {
   if (pane.value === subTab.value)
     return
   pane.value = subTab.value
   built.add(subTab.value)
   menuEl.value?.querySelector('[data-menu-list]')?.scrollTo({ top: 0 })
-})))
+}
+watch(subTab, tab => built.has(tab) && tab !== 'language' ? showPane() : requestAnimationFrame(() => setTimeout(showPane)))
 
 /**
  * The Appearance tab is up. The line then sits exactly where it will once the

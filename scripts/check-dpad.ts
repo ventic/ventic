@@ -234,7 +234,7 @@ assert.ok(
 // down off one skips whatever sits beside its label.
 assert.match(plugin, /closest\('\.v-selection-control'\)/, 'a switch is measured with its label')
 // And the sidebar is beside the page, never below it.
-assert.match(plugin, /beside && el\.closest\(DRAWER\)/, 'up and down from the page never land in the sidebar')
+assert.match(plugin, /side \? side\.contains\(el\) : !el\.closest\(DRAWER\)/, 'up and down never cross between the page and the sidebar, either way')
 assert.match(plugin, /vertical \|\| half\(i\) \|\| rowOf\(el\)\?\.contains\(from\)/, 'a card mostly off the end of a row is beside nothing outside that row')
 
 // And the movement is a frame loop easing toward that target, because the

@@ -173,7 +173,7 @@ assert.doesNotMatch(layers, /\.tile-frame\s*\{[^}]*transition/, 'and snaps: a tr
 const player = read('app/components/MpvPlayer.vue')
 assert.doesNotMatch(player, /:key="menu \+ subTab"/, 'the subtitle tabs must not be rebuilt on every switch')
 assert.match(player, /v-show="pane === 'language'"/, 'a built tab is hidden, not unmounted')
-assert.match(player, /watch\(subTab, \(\) => requestAnimationFrame\(\(\) => setTimeout\(/, 'the rows follow the tab a painted frame later')
+assert.match(player, /watch\(subTab, tab => built\.has\(tab\) && tab !== 'language' \? showPane\(\) : requestAnimationFrame\(\(\) => setTimeout\(showPane\)\)\)/, 'a new tab\'s rows follow it a painted frame later, a built one\'s at once')
 
 // A show's page opened as one ~400ms frame on the set: the episode grid and the
 // recommendations were a thousand elements below the fold. Both wait to be
@@ -197,7 +197,17 @@ assert.match(season, /get root\(\) \{\s+return page\.value/, 'against the page s
 // all. A page at a time, the rest as the list scrolls.
 const picker = read('app/components/TorrentPicker.vue')
 assert.match(picker, /v-for="t in visible"/, 'the release list renders a page, not every release')
-assert.match(picker, /useInfiniteScroll\(\(\) => scroller/, 'and grows as it scrolls')
+assert.match(picker, /useIntersectionObserver\(more,/, 'and grows as it scrolls')
+assert.doesNotMatch(picker, /useInfiniteScroll\(/, 'without a layout forced as the dialog mounts')
+
+// Thirty seasons in a row were most of a long show's first frame on the set.
+const seasons = read('app/components/MediaSeasons.vue')
+assert.match(seasons, /v-for="season in seasons\.slice\(0, shown\)"/, 'the season row mounts a screenful')
+assert.match(seasons, /:can-load="shown < seasons\.length" @end="shown \+= PAGE"/, 'and the rest as it nears its end')
+// Measured on the set after paging: 25 rows of v-btn, v-chip and v-icon were
+// still 1.2s. Plain elements, as in the downloads list, took it to 0.4s.
+const rows = picker.slice(picker.indexOf('v-for="t in visible"'), picker.indexOf('</v-card-text>'))
+assert.doesNotMatch(rows, /<v-(?:btn|chip|icon)\b/, 'a release row is plain elements, not Vuetify components')
 
 // --- Tooltips: a component each, quadratic in a row, invisible on a TV ---
 //

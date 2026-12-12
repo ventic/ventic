@@ -12,6 +12,7 @@ import {
   mdiPlay,
   mdiPowerPlugOutline,
   mdiReload,
+  mdiSortVariant,
   mdiWeightLifter,
 } from '@mdi/js'
 
@@ -99,12 +100,20 @@ function tooBig(t: Release) {
   return !t.url && t.bytes > downloads.fileLimit
 }
 
+/**
+ * The recommended copy leads the default order, so the first Play in the list
+ * is the one the Play button would have made. Most seeders alone put Clayface's
+ * hard-subbed WEBRip on top — the copy `pickBest` had passed over — and the top
+ * row is the one a remote lands on first.
+ */
 const list = computed(() => {
   const q = query.value.trim().toLowerCase()
   return torrents.value
     .filter(t => (tier.value === 'all' || tierOf(t) === tier.value)
       && (!q || `${t.name} ${t.source}`.toLowerCase().includes(q)))
-    .sort((a, b) => sort.value === 'size' ? a.bytes - b.bytes : (b.seeders ?? 0) - (a.seeders ?? 0))
+    .sort((a, b) => sort.value === 'size'
+      ? a.bytes - b.bytes
+      : Number(b === best.value) - Number(a === best.value) || (b.seeders ?? 0) - (a.seeders ?? 0))
 })
 
 /**
@@ -115,12 +124,17 @@ const list = computed(() => {
 const PAGE = 25
 const shown = ref(PAGE)
 const visible = computed(() => list.value.slice(0, shown.value))
+// A sentinel under the last row, watched against the list's own scroller so the
+// margin reaches past its clip. Not `useInfiniteScroll`: its `useScroll` forces
+// a layout as the dialog mounts, 120ms of the opening on the test TV.
 const scroller = useTemplateRef<ComponentPublicInstance>('scroller')
-useInfiniteScroll(() => scroller.value?.$el as HTMLElement | undefined, () => {
-  shown.value += PAGE
+const more = useTemplateRef<HTMLElement>('more')
+useIntersectionObserver(more, ([entry]) => {
+  if (entry?.isIntersecting)
+    shown.value += PAGE
 }, {
-  distance: 600,
-  canLoadMore: () => shown.value < list.value.length,
+  root: () => scroller.value?.$el as HTMLElement | undefined,
+  rootMargin: '0px 0px 600px 0px',
 })
 watch(list, () => {
   shown.value = PAGE
@@ -138,7 +152,15 @@ function playLink(t: Release) {
   return `${watchLink(props.type, props.id, props.season, props.episode)}&${param}${size}${file}`
 }
 
+/** The rows' icon buttons and chips — plain, for the reason the rows are. */
+const ACT = 'grid size-10 shrink-0 place-items-center border-0 rounded-full bg-transparent text-on-surface opacity-75 transition-colors hover:bg-surface-container-high hover:opacity-100 focus-visible:bg-surface-container-high focus-visible:opacity-100 disabled:pointer-events-none disabled:opacity-30'
+const CHIP = 'shrink-0 rounded-full px-2 text-[0.625rem] font-medium leading-5'
+
 async function download(t: Release) {
+  // Not disabled while it works: a button that goes disabled under the remote
+  // drops focus to the page behind the dialog.
+  if (busy.value)
+    return
   busy.value = releaseKey(t)
   error.value = ''
   try {
@@ -185,23 +207,24 @@ async function download(t: Release) {
             </v-chip-group>
           </div>
           <!-- Parked behind a press like every other filter box: a remote walks
-               this row to reach the sort dropdown, and a field that merely has
+               this row to reach the sort button, and a field that merely has
                focus raises Android's keyboard over the whole dialog. -->
           <search-field
             v-model="query"
             :placeholder="$t('Release or origin')"
             class="min-w-40 flex-1 shrink-0 sm:w-56 sm:flex-none sm:grow-0"
           />
-          <v-select
-            v-model="sort"
-            :items="[
-              { value: 'seeders', title: $t('Most seeders') },
-              { value: 'size', title: $t('Smallest') },
-            ]"
-            density="compact"
-            hide-details
-            class="w-52 shrink-0 grow-0"
-          />
+          <!-- Two orders, so one button that flips between them: a select is
+               ten components to mount and three presses on a remote. -->
+          <v-btn
+            :prepend-icon="mdiSortVariant"
+            variant="text"
+            color="on-surface"
+            class="shrink-0"
+            @click="sort = sort === 'seeders' ? 'size' : 'seeders'"
+          >
+            {{ sort === 'seeders' ? $t('Most seeders') : $t('Smallest') }}
+          </v-btn>
         </div>
 
         <v-card-text ref="scroller" class="max-h-[60vh] pt-0">
@@ -234,7 +257,10 @@ async function download(t: Release) {
           <div v-else class="flex flex-col gap-1">
             <!-- The columns add up to more than a phone is wide, so `basis-full`
                  gives the release name its own line there and the rest of the
-                 numbers flow underneath it. -->
+                 numbers flow underneath it. Plain elements, as in the downloads
+                 list: a v-btn, v-chip or v-icon is a component with a dozen
+                 composables, and a row of seven took the test TV ~50ms to
+                 mount — a second and more for the first screenful. -->
             <div
               v-for="t in visible"
               :key="releaseKey(t)"
@@ -243,7 +269,7 @@ async function download(t: Release) {
               <div class="min-w-0 flex-1 basis-full sm:basis-0">
                 <div class="flex items-center gap-2">
                   <span v-tooltip:top="t.name" class="truncate text-body-medium">{{ t.name }}</span>
-                  <v-chip v-if="best && releaseKey(t) === releaseKey(best)" size="x-small" color="primary" :text="$t('Best')" class="shrink-0" />
+                  <span v-if="best && releaseKey(t) === releaseKey(best)" :class="CHIP" class="bg-primary/12 text-primary">{{ $t('Best') }}</span>
                 </div>
                 <!-- Season packs name the episode here and nowhere else. -->
                 <div v-if="t.file" v-tooltip:top="t.file" class="truncate text-body-small opacity-50">
@@ -251,7 +277,7 @@ async function download(t: Release) {
                 </div>
               </div>
 
-              <v-chip size="x-small" :text="t.quality || $t('unknown')" class="shrink-0" />
+              <span :class="CHIP" class="bg-on-surface/12">{{ t.quality || $t('unknown') }}</span>
 
               <!-- Amber is "costs more than it's worth", error is "will not fit
                    at all" — the second has to outrank the first, since a bloated
@@ -272,12 +298,8 @@ async function download(t: Release) {
                 class="flex shrink-0 items-center gap-1 text-body-small sm:w-16 sm:justify-end"
                 :class="t.url ? 'text-primary' : 'opacity-70'"
               >
-                <template v-if="t.url">
-                  <v-icon :icon="mdiFlashOutline" size="13" />{{ $t('Direct') }}
-                </template>
-                <template v-else>
-                  <v-icon :icon="mdiAccountGroup" size="13" />{{ t.seeders ?? '?' }}
-                </template>
+                <svg viewBox="0 0 24 24" class="size-3.25 fill-current"><path :d="t.url ? mdiFlashOutline : mdiAccountGroup" /></svg>
+                {{ t.url ? $t('Direct') : t.seeders ?? '?' }}
               </span>
 
               <span class="hidden w-24 shrink-0 truncate text-body-small opacity-50 sm:block">{{ t.source }}</span>
@@ -286,32 +308,29 @@ async function download(t: Release) {
                 <!-- An oversized release still plays: it streams, from the
                      device's own storage, where the drive's limit doesn't reach.
                      Only Download is out. -->
-                <v-btn
+                <a
                   v-tooltip="tooBig(t) ? $t('Play this source (it streams, because it is too big to keep)') : $t('Play this source')"
-                  icon
-                  size="small"
-                  variant="text"
-                  color="on-surface"
-                  :to="playLink(t)"
+                  :href="playLink(t)"
+                  :class="ACT"
+                  @click.prevent="navigateTo(playLink(t))"
                 >
-                  <v-icon :icon="mdiPlay" size="20" />
-                </v-btn>
+                  <svg viewBox="0 0 24 24" class="size-5 fill-current"><path :d="mdiPlay" /></svg>
+                </a>
                 <!-- Nothing to hand the engine for a link, and nothing it could
                      keep — the file lives on the source's server, not in a swarm. -->
-                <v-btn
+                <button
                   v-tooltip="tooBig(t) ? $t('Too big for the download drive') : added.includes(releaseKey(t)) ? $t('In downloads') : $t('Download')"
-                  icon
-                  size="small"
-                  variant="text"
-                  color="on-surface"
+                  type="button"
+                  :class="ACT"
                   :disabled="!!t.url || tooBig(t)"
-                  :loading="busy === releaseKey(t)"
                   @click="download(t)"
                 >
-                  <v-icon :icon="added.includes(releaseKey(t)) ? mdiCheck : mdiDownload" size="20" />
-                </v-btn>
+                  <v-progress-circular v-if="busy === releaseKey(t)" indeterminate size="18" width="2" />
+                  <svg v-else viewBox="0 0 24 24" class="size-5 fill-current"><path :d="added.includes(releaseKey(t)) ? mdiCheck : mdiDownload" /></svg>
+                </button>
               </div>
             </div>
+            <div v-if="shown < list.length" ref="more" class="h-px" />
           </div>
         </v-card-text>
 

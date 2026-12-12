@@ -20,6 +20,14 @@ const props = defineProps<{ showId: string, seasons: Season[], poster?: string |
 const library = useLibraryStore()
 const ui = useUiStore()
 
+/**
+ * A screenful and a bit, then more as the row nears its end — the same ask a
+ * film row makes for its next page. Thirty seasons mounted with the page were
+ * most of a long show's first frame on the test TV, which shows seven.
+ */
+const PAGE = 8
+const shown = ref(PAGE)
+
 /** Watched episodes per season — TMDB's count is the denominator. */
 function seen(season: Season) {
   return Math.min(library.seasonWatched(props.showId, season.number), season.episodes)
@@ -52,9 +60,9 @@ function markEarlier() {
 </script>
 
 <template>
-  <scroll-row :title="$t('Seasons')">
+  <scroll-row :title="$t('Seasons')" :can-load="shown < seasons.length" @end="shown += PAGE">
     <nuxt-link
-      v-for="season in seasons"
+      v-for="season in seasons.slice(0, shown)"
       :key="season.number"
       :to="seasonLink(showId, season.number)"
       class="tile group block shrink-0 select-none outline-none"
@@ -83,16 +91,22 @@ function markEarlier() {
 
       <!-- A real focusable button rather than a card overlay: this is the one
            thing on the row a remote has to be able to reach, and it sits below
-           the posters so walking sideways still steps card to card. -->
+           the posters so walking sideways still steps card to card. Plain, not
+           a v-btn: a long show is thirty of these, mounted with the page. -->
       <div class="flex items-center gap-1">
         <span class="min-w-0 flex-1 truncate text-body-small opacity-55">
           {{ seen(season)
             ? $t('{seen}/{total} watched', { seen: seen(season), total: season.episodes })
             : $t('{count} episodes', { count: season.episodes }) }}
         </span>
-        <v-btn v-tooltip="done(season) ? $t('Mark season unwatched') : $t('Mark season watched')" icon size="small" variant="text" color="on-surface" @click.stop.prevent="toggle(season)">
-          <v-icon :icon="done(season) ? mdiEye : mdiEyeOutline" size="20" :color="done(season) ? 'primary' : undefined" />
-        </v-btn>
+        <button
+          v-tooltip="done(season) ? $t('Mark season unwatched') : $t('Mark season watched')"
+          type="button"
+          class="grid size-9 shrink-0 place-items-center rounded-full border-0 bg-transparent text-on-surface transition-colors hover:bg-on-surface/8 focus-visible:bg-on-surface/8"
+          @click.stop.prevent="toggle(season)"
+        >
+          <svg viewBox="0 0 24 24" class="size-5 fill-current" :class="done(season) && 'text-primary'"><path :d="done(season) ? mdiEye : mdiEyeOutline" /></svg>
+        </button>
       </div>
     </nuxt-link>
   </scroll-row>

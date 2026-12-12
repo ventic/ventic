@@ -339,6 +339,8 @@ function magnetFor(hash: string, name: string, sources?: string[]) {
  * name only in the hints. So a field is read by what it looks like and never by
  * the line it is on, which is also what reads an addon nobody here has seen yet.
  */
+const ENTITY: Record<string, string> = { 'nbsp': ' ', 'amp': '&', 'quot': '"', '#39': '\'', 'lt': '<', 'gt': '>' }
+
 export function toRelease(raw: RawStream): Release | null {
   // Either something to fetch or something to open. A stream with neither hands
   // playback to another app or another protocol, which is not ours to follow.
@@ -346,7 +348,8 @@ export function toRelease(raw: RawStream): Release | null {
   if (!raw.infoHash && !url)
     return null
 
-  const title = raw.description || raw.title || ''
+  // Some indexers pass their HTML on undecoded: "… Subs KINGDOM&nbsp;".
+  const title = (raw.description || raw.title || '').replace(/&(nbsp|amp|quot|#39|lt|gt);/g, (_, e: string) => ENTITY[e]!)
   const lines = title.split('\n').map(line => line.replace(LEADING_ICONS, '').trim())
   // A release name comes first, on a line of its own at most behind one icon
   // ("📄 Sintel…"), and spells out a detail or two. A line of fields has icons
@@ -524,29 +527,52 @@ export function isAwkward(t: Release) {
 export function pickBest(list: Release[], maxBytes = MAX_BYTES, compatible = false, room = Number.POSITIVE_INFINITY): Release | null {
   const limit = Math.min(MAX_BYTES, maxBytes)
   const starved = starvedIn(list)
-  const at = (t: Release) => rank(t)
-    + Number(starved(t) || (!t.url && (t.seeders ?? 0) < THIN))
-    + (HARDSUB.test(`${t.name} ${t.file ?? ''}`) ? QUALITY_ORDER.length : 0)
-  // A link keeps nothing on the disk, so it always fits.
-  const streams = (t: Release) => !t.url && t.bytes > room
   // Neither test applies to a link: there is no swarm to have seeders, and
   // nothing is written to the disk the budget is protecting. Only a zero the
   // source actually said is a dead swarm.
   const usable = list.filter(t => !!t.url || ((t.seeders ?? 1) > 0 && (!t.bytes || t.bytes <= limit)))
-  // A capture loses only to a copy with at least half the peers of the best in
-  // its rank — 2606 against 2832 is the same stream, 40 against 2832 is not.
-  const top = new Map<number, number>()
-  for (const t of usable)
-    top.set(at(t), Math.max(top.get(at(t)) ?? 0, t.seeders ?? 0))
-  const standing = (t: Release) => (t.seeders ?? 0) * 2 < (top.get(at(t)) ?? 0) ? 2 : Number(CAPTURE.test(t.name))
-  return usable.sort((a, b) =>
-    at(a) - at(b)
-    || (compatible ? Number(isAwkward(a)) - Number(isAwkward(b)) : 0)
-    || Number(isBloated(a)) - Number(isBloated(b))
-    || Number(streams(a)) - Number(streams(b))
-    || Number(!a.url) - Number(!b.url)
-    || standing(a) - standing(b)
-    || (b.seeders ?? 0) - (a.seeders ?? 0))[0] ?? null
+  // Every test once per release, not once per comparison: sorting two hundred
+  // releases ran a dozen regexes in each of ~1500 comparisons, 150ms on the TV
+  // for a list that only ever wanted its first entry.
+  const rows = usable.map(t => {
+    const at = rank(t)
+      + Number(starved(t) || (!t.url && (t.seeders ?? 0) < THIN))
+      + (HARDSUB.test(`${t.name} ${t.file ?? ''}`) ? QUALITY_ORDER.length : 0)
+    const awkward = compatible && isAwkward(t)
+    const bloated = isBloated(t)
+    return { t, at, awkward, bloated, level: `${at} ${awkward} ${bloated}`, capture: CAPTURE.test(t.name) }
+  })
+  // A capture gives way to a service's own file with at least half its peers,
+  // among copies otherwise level with it — 2606 against 2832 is the same
+  // stream, 40 against 2832 is not. Ahead of fitting on the disk, because the
+  // TV can keep Clayface's 2 GB WEBRip and not the 3.67 GB WEB-DL: a copy that
+  // streams plays just as well, and subtitles painted on are there for good.
+  const clean = new Map<string, number>()
+  for (const r of rows) {
+    if (!r.capture)
+      clean.set(r.level, Math.max(clean.get(r.level) ?? 0, r.t.seeders ?? 0))
+  }
+  const key = ({ t, at, awkward, bloated, level, capture }: typeof rows[number]) => [
+    at,
+    Number(awkward),
+    Number(bloated),
+    Number(capture && (clean.get(level) ?? -1) * 2 >= (t.seeders ?? 0)),
+    // A link keeps nothing on the disk, so it always fits.
+    Number(!t.url && t.bytes > room),
+    Number(!t.url),
+    -(t.seeders ?? 0),
+  ]
+  let best: Release | null = null
+  let lowest: number[] = []
+  for (const r of rows) {
+    const k = key(r)
+    const i = k.findIndex((v, j) => v !== lowest[j])
+    if (!best || k[i]! < lowest[i]!) {
+      best = r.t
+      lowest = k
+    }
+  }
+  return best
 }
 
 async function searchOne(base: string, path: string): Promise<Release[]> {

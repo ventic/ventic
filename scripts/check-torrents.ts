@@ -203,6 +203,7 @@ assert.equal(
   'one field behind an icon is not a release name',
 )
 assert.ok(toRelease({ name: 'X\n1080p', title: 'Sintel.2010.1080p.HDTV.ts\n👤 5', infoHash: 't' }), 'a .ts file is a container, not a telesync')
+assert.equal(toRelease({ name: 'X\n1080p', title: 'Sintel 2010 1080p WEB-DL Subs GRP&nbsp;\n👤 5', infoHash: 'n' })!.name, 'Sintel 2010 1080p WEB-DL Subs GRP', 'an indexer\'s HTML entity is decoded, not shown')
 assert.equal(toRelease({ name: 'X\n1080p', title: 'Seed 2007 1080p BluRay\n💾 2 GB', infoHash: 's' })!.seeders, null, 'a film called Seed has no seeders to read')
 
 // An uncounted swarm is not a dead one — dropping those emptied a whole source's
@@ -258,6 +259,9 @@ const sameFilm = [
 ].flatMap(s => toRelease(s) ?? [])
 
 assert.equal(pickBest(sameFilm)!.hash, 'good', 'a starved copy loses its tier, whatever its seeders')
+// It wants one release, not an order: a sort ran every name's regexes in each
+// of ~1500 comparisons, 150ms on the TV for one popular film.
+assert.doesNotMatch(pickBest.toString(), /\.sort\(/, 'pickBest is one pass over the list')
 
 // --- Subtitles nobody can turn off --------------------------------------------
 // Clayface as one source listed it: the best-seeded 1080p was a WEBRip with
@@ -275,6 +279,12 @@ const painted = [
 const paint = (...hashes: string[]) => pickBest(painted.filter(t => hashes.includes(t.hash)))?.hash
 assert.equal(paint('rip', 'webdl', 'lonely', 'hc', 'sd'), 'webdl', 'a WEB-DL with nearly the peers beats a WEBRip')
 assert.equal(paint('rip', 'lonely'), 'rip', 'but not one with a fiftieth of them')
+assert.equal(pickBest(painted.filter(t => ['rip', 'webdl'].includes(t.hash)), undefined, false, 3 * 1024 ** 3)!.hash, 'webdl', 'even where only the WEBRip fits on the disk, as on the TV')
+assert.equal(
+  pickBest([...painted.filter(t => t.hash === 'rip'), { ...painted.find(t => t.hash === 'webdl')!, bytes: 9 * 1024 ** 3 }, ...painted.filter(t => t.hash === 'lonely')])!.hash,
+  'rip',
+  'and a bloated WEB-DL is no reason to drop to one with forty peers',
+)
 assert.equal(paint('hc', 'sd'), 'sd', 'painted-on subtitles lose to a clean 720p')
 assert.equal(paint('hc'), 'hc', 'and still play when there is nothing else')
 const chinese = toRelease({ name: 'X\n1080p', title: '泥面人.内嵌中字.Sintel.2010.1080p.WEB-DL\n👤 900 💾 2 GB', infoHash: 'cjk' })!

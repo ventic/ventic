@@ -459,10 +459,14 @@ export default defineNuxtPlugin(nuxtApp => {
     // Nor does the sidebar, for up or down from outside it: it is beside the
     // page, so only left reaches it. A short page otherwise ended in it — down
     // off the calendar's one row landed on the drawer's Calendar link, the
-    // nearest thing lower on the screen.
+    // nearest thing lower on the screen. And the other way round: up or down
+    // inside it stays in it, so only right leaves. The TV's rail opens over the
+    // page, and down off Calendar fell into the row of cards under it, 34px
+    // away, instead of the 86px gap down to Downloads and Settings.
     const vertical = dir === 'up' || dir === 'down'
-    const beside = vertical && !from.closest(DRAWER)
-    const list = all.filter(el => el !== from && !el.contains(from) && !(beside && el.closest(DRAWER)))
+    const side = vertical ? from.closest(DRAWER) : null
+    const list = all.filter(el => el !== from && !el.contains(from)
+      && (!vertical || (side ? side.contains(el) : !el.closest(DRAWER))))
     // Measured as the page will be once it has settled, never as it is
     // mid-animation: while a scroll runs, every row below the fold is clipped
     // onto the same edge and only document order tells them apart — so a
