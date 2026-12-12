@@ -44,6 +44,20 @@ const scale = computed({
     </settings-section>
 
     <settings-section
+      :title="$t('Home')"
+      :keywords="$t('suggestions, recommendations, trending, popular, spotlight, banner, clutter')"
+    >
+      <v-switch
+        v-model="ui.homeSuggestions"
+        color="primary"
+        density="comfortable"
+        hide-details
+        :label="$t('Show suggestions')"
+        :description="$t('The spotlight, Because you watched, and the popular rows. Off, Home lists only what you are watching and new episodes.')"
+      />
+    </settings-section>
+
+    <settings-section
       :title="$t('Performance')"
       :hint="$t('Worth turning on wherever the app feels slow, most of all on a television or a set-top box, whose graphics chip is a fraction of a laptop\'s.')"
       :keywords="$t('lag, laggy, slow, stutter, smooth, animations, effects, transparency, blur, reduce motion, frame rate, fps')"

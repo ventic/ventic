@@ -58,6 +58,8 @@ export const useUiStore = defineStore('ui', () => {
   const hideWatched = useLocalStorage(scoped('ventic.hideWatched'), false)
   /** The browse pages and Home leave out films still only in cinemas, or not out at all. */
   const hideUnreleased = useLocalStorage(scoped('ventic.hideUnreleased'), true)
+  /** Home shows TMDB's picks (the spotlight, Because you watched, the popular rows) as well as this profile's own. */
+  const homeSuggestions = useLocalStorage(scoped('ventic.homeSuggestions'), true)
   /** Mobile: the section drawers (transfers, settings) are overlays, so they need an open/closed state. */
   const drawer = ref(false)
 
@@ -237,5 +239,5 @@ export const useUiStore = defineStore('ui', () => {
   // Sweeping the cursor across a grid would otherwise queue a crossfade per card.
   const preview = useDebounceFn(hover, 120)
 
-  return { layout, hideWatched, hideUnreleased, cardWidth, castWidth, gridColumns, rowCard, posterSize, profileSize, rail, drawer, menuFor, pending, castSubtitle, pairing, blur, tint, backdropMode, backdropImage, backdropFollowsHover, artOverCustom, shownArt, selected, art, backdrop, isGrid, isDetailed, select, ambient, release, hover, preview }
+  return { layout, hideWatched, hideUnreleased, homeSuggestions, cardWidth, castWidth, gridColumns, rowCard, posterSize, profileSize, rail, drawer, menuFor, pending, castSubtitle, pairing, blur, tint, backdropMode, backdropImage, backdropFollowsHover, artOverCustom, shownArt, selected, art, backdrop, isGrid, isDetailed, select, ambient, release, hover, preview }
 })

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue'
 import type { TmdbPage } from '~/utils/tmdb'
-import { mdiBookmark, mdiBookmarkOutline, mdiHeart, mdiHeartOutline, mdiInformationOutline, mdiPlay, mdiStar } from '@mdi/js'
+import { mdiBookmark, mdiBookmarkOutline, mdiHeart, mdiHeartOutline, mdiHomeOutline, mdiInformationOutline, mdiPlay, mdiStar } from '@mdi/js'
 
 const ui = useUiStore()
 const library = useLibraryStore()
@@ -14,13 +14,15 @@ const { smAndDown } = useDisplay()
 const { data: trending } = useAsyncData(
   'home-trending',
   async () => {
+    if (!ui.homeSuggestions)
+      return []
     const page = await (profiles.current.kids
       ? tmdb<TmdbPage>('/discover/movie', { sort_by: 'popularity.desc', ...profiles.discover('movie') })
       : tmdb<TmdbPage>('/trending/all/day'))
     const results = ui.hideUnreleased ? await outAtHome(page.results, 'movie') : page.results
     return results.flatMap(item => toMedia(item, 'movie') ?? [])
   },
-  { lazy: true, watch: [() => ui.hideUnreleased] },
+  { lazy: true, watch: [() => ui.hideUnreleased, () => ui.homeSuggestions] },
 )
 
 /**
@@ -96,6 +98,8 @@ const rowHeight = computed(() => Math.round(ui.cardWidth * 1.5) + 92)
 /** Every title downloaded to this device, for Home with no network — see `onDevice`. */
 const downloads = useDownloadsStore()
 const offline = computed(() => !online.value)
+/** Everything on Home that TMDB picks rather than this profile: off in Settings, or with no network to ask. */
+const suggest = computed(() => !offline.value && ui.homeSuggestions)
 const kept = computed(() => [...downloads.onDevice].flatMap(title => library.media[title] ?? []))
 
 /**
@@ -128,7 +132,7 @@ const ahead = computed(() => ({
          with nothing behind it is worse than no hero. -->
     <!-- data-dpad-zone: up out of the rows comes back to the button it left,
          not to whichever one sits above the poster it came from. -->
-    <section v-if="!offline" v-touch="{ left: () => step(1), right: () => step(-1) }" data-dpad-zone class="relative mx-4 mt-2 h-[42vh] min-h-64 overflow-hidden rounded-2xl bg-black/75 md:mx-6 md:h-[56vh]">
+    <section v-if="suggest" v-touch="{ left: () => step(1), right: () => step(-1) }" data-dpad-zone class="relative mx-4 mt-2 h-[42vh] min-h-64 overflow-hidden rounded-2xl bg-black/75 md:mx-6 md:h-[56vh]">
       <transition
         enter-active-class="transition-opacity duration-500"
         leave-active-class="transition-opacity duration-500"
@@ -244,7 +248,7 @@ const ahead = computed(() => ({
       </div>
     </section>
 
-    <div class="flex flex-col gap-7" :class="offline ? 'pt-2' : 'pt-7'">
+    <div class="flex flex-col gap-7" :class="suggest ? 'pt-7' : 'pt-2'">
       <!-- With no network, what is on this device leads — what TMDB would have
            filled the rest with isn't coming (see utils/offline). -->
       <scroll-row v-if="offline && kept.length" :title="$t('On this device')">
@@ -288,7 +292,7 @@ const ahead = computed(() => ({
         />
       </scroll-row>
 
-      <v-lazy v-if="!offline && lastPlayed" :min-height="rowHeight" :options="ahead" transition="fade-transition">
+      <v-lazy v-if="suggest && lastPlayed" :min-height="rowHeight" :options="ahead" transition="fade-transition">
         <media-slider
           :key="`${lastPlayed.type}-${lastPlayed.id}`"
           :title="$t('Because you watched {title}', { title: lastPlayed.title })"
@@ -296,9 +300,18 @@ const ahead = computed(() => ({
         />
       </v-lazy>
 
+      <!-- Suggestions off and nothing of this profile's own to list: say so,
+           rather than leave a page with nothing on it. -->
+      <v-empty-state
+        v-if="!suggest && !offline && !library.resumeRow.length && !calendar.rows.fresh.length"
+        :icon="mdiHomeOutline"
+        :title="$t('Nothing to carry on with')"
+        :text="$t('Suggestions are off, so Home lists only what you are watching.')"
+      />
+
       <!-- Only the rows in view fetch their page; the rest wait until scrolled to. -->
       <v-lazy
-        v-for="row in offline ? [] : rows"
+        v-for="row in suggest ? rows : []"
         :key="row.title"
         :min-height="rowHeight"
         :options="ahead"
