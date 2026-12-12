@@ -98,12 +98,53 @@
    component styles go. `.panel` is the frosted surface the chrome floats on:
    sidebar, toolbars, and every menu/select popup. */
 @layer vuetify-final {
-  .panel,
+  /* How much of the theme each surface keeps and what is behind it, as
+     variables: Settings → Appearance → Background writes them (app.vue), and the
+     unlayered CSS box in Settings can override them, which it never could the
+     declarations themselves. The fallbacks are the defaults. */
+  .panel {
+    background-color: color-mix(in srgb, rgb(var(--v-theme-surface-container)) var(--panel-tint, 78%), transparent) !important;
+    backdrop-filter: var(--panel-filter, blur(24px) saturate(140%));
+  }
+
   .v-overlay__content > .v-list,
   .v-overlay__content > .v-card,
   .v-overlay__content > .v-sheet {
-    background-color: color-mix(in srgb, rgb(var(--v-theme-surface-container)) 78%, transparent) !important;
-    backdrop-filter: blur(24px) saturate(140%);
+    background-color: color-mix(in srgb, rgb(var(--v-theme-surface-container)) var(--menu-tint, 78%), transparent) !important;
+    backdrop-filter: var(--menu-filter, blur(24px) saturate(140%));
+  }
+
+  /* A clear panel is the page's own text straight over the picture, which the
+     backdrop's tint keeps dark (or light) enough to read; the shadow is for the
+     odd bright poster that pokes through anyway. Cheap: no readback, and only
+     on the handful of labels in the chrome. */
+  html.clear-panels .panel {
+    text-shadow: 0 1px 3px rgb(var(--v-theme-background) / 0.7);
+  }
+
+  /* The phone's bar floats over the page (layouts/default.vue), so content
+     scrolls on under it — each scroller gets the bar's height of room at the
+     end. A clear bar over a moving page is labels over posters, so "clear"
+     fades the page out under it instead: a gradient, no readback. */
+  .under-nav :is(.overflow-y-auto, .overflow-y-scroll)::after {
+    content: '';
+    display: block;
+    flex: none;
+    height: var(--nav-height, 0px);
+  }
+
+  html.clear-panels .bottom-bar {
+    background: linear-gradient(to top, rgb(var(--v-theme-background)) 45%, rgb(var(--v-theme-background) / 0)) !important;
+  }
+
+  /* Light catching the rim of a pane: a bright top edge, a faint outline all
+     round and a soft drop. Box shadows, so no extra layer and no readback — the
+     one piece of "liquid glass" a television can afford. */
+  html.glass-edges :is(.panel, .v-overlay__content > :is(.v-list, .v-card, .v-sheet)) {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.16),
+      inset 0 0 0 1px rgb(255 255 255 / 0.07),
+      0 12px 32px rgb(0 0 0 / 0.22) !important;
   }
 
   /* Vuetify opens a dialog or menu by fading `.v-overlay__content`, the
@@ -257,12 +298,17 @@
     transition: none !important;
   }
 
-  html.reduce-effects .panel,
-  html.reduce-effects .v-overlay__content > .v-list,
-  html.reduce-effects .v-overlay__content > .v-card,
-  html.reduce-effects .v-overlay__content > .v-sheet {
-    backdrop-filter: none;
-    background-color: rgb(var(--v-theme-surface-container)) !important;
+  /* Through the variables, so a clear panel stays clear — it has no blur to
+     save, and turning it solid would only add a stripe. `!important` beats the
+     settings' own values and the CSS box alike. */
+  html.reduce-effects {
+    --panel-filter: none !important;
+    --menu-filter: none !important;
+    --menu-tint: 100% !important;
+  }
+
+  html.reduce-effects:not(.clear-panels) {
+    --panel-tint: 100% !important;
   }
 
   html.reduce-effects .ventic-backdrop {

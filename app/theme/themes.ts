@@ -100,7 +100,11 @@ for (const name of Object.keys(PRESETS) as ThemeName[]) {
 // as anything a CSS colour can be, while `ramp` above only ever puts a hex there.
 // `bun run check:boot` holds it to that, and to matching the three files that
 // can't import it.
-export const GROUND = themes.dark.colors!.background as string
+//
+// Read off the surface ramp rather than out of `themes.dark`: building a theme
+// runs Material's colour science, and this module is on the boot path, so the
+// getter would make every launch pay for a palette nothing at runtime reads.
+export const GROUND = (PRESETS.dark.colors?.background ?? ramp(PRESETS.dark.surface!, true).background) as string
 
 /** True for the entries whose palette is computed rather than written down. */
 export function isGenerated(name: string) {
@@ -134,14 +138,17 @@ export function paintedTheme(
 }
 
 /**
- * Point Vuetify at a theme. Every colour is re-applied from the definition (or
- * regenerated from the source colour) every time, so the generated entries
- * follow the source colour rather than keeping whatever was registered at boot.
+ * Point Vuetify at a theme. The generated entries are regenerated from the
+ * source colour every time, so they follow it rather than keeping whatever was
+ * registered at boot. A fixed theme is only switched to: Vuetify was handed its
+ * colours at build time and nothing ever writes over them, so rebuilding it here
+ * was a palette's worth of colour science (~25 ms on the test TV) on every boot
+ * for colours already in place.
  */
 export function applyTheme(theme: ThemeInstance, s: { theme: string, source: string }) {
   const key = (s.theme in themes ? s.theme : 'dark') as ThemeName
   const target = theme.themes.value[key]
-  if (target)
-    Object.assign(target.colors, isGenerated(key) ? scheme(s.source, !!PRESETS[key].dark) : themes[key].colors)
+  if (target && isGenerated(key))
+    Object.assign(target.colors, scheme(s.source, !!PRESETS[key].dark))
   theme.change(key)
 }

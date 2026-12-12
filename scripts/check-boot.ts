@@ -380,6 +380,7 @@ function wordmark(hint: any) {
 {
   const config = readFileSync(new URL('../nuxt.config.ts', import.meta.url), 'utf8')
   assert.match(config, /innerHTML: layers \+ ground/, 'the layer order is the head style\'s first rule')
+  assert.match(config, /cascadeLayers: false/, 'and vuetify-nuxt-module declares none of its own ahead of it')
   assert.match(
     config,
     /const layers = '@layer app, uno-base, uno-theme, vuetify-core, vuetify-components, vuetify-overrides, vuetify-utilities, uno-shortcuts, uno-default, vuetify-final;'/,

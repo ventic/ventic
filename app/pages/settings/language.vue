@@ -55,7 +55,7 @@ const current = computed({
 })
 
 // Looked up, never derived: which flag a locale gets is worked out once at
-// build time, because the bundle inlines those exact icon names and nothing
+// build time, because the flags chunk holds those exact names and nothing
 // else — see `flags` in nuxt.config.
 const { flags } = useRuntimeConfig().public
 
@@ -108,14 +108,13 @@ const translated = computed(() =>
         <template #item="{ item, props: itemProps }">
           <v-list-item v-bind="itemProps" :subtitle="item.subtitle">
             <template #prepend>
-              <icon v-if="item.flag" :name="item.flag" size="24" class="me-3" />
-              <span v-else class="me-3 inline-block w-24px" />
+              <lang-flag :name="item.flag" :size="24" class="me-3" />
             </template>
           </v-list-item>
         </template>
 
         <template #selection="{ item }">
-          <icon v-if="item.flag" :name="item.flag" size="20" class="me-2" />
+          <lang-flag v-if="item.flag" :name="item.flag" :size="20" class="me-2" />
           {{ item.title }}
         </template>
       </component>

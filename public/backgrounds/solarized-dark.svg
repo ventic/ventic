@@ -1,0 +1,13 @@
+<!-- Solarized Dark's background: cyan, blue and a little of its yellow. Vector for the same reasons as ventic-dark.svg: any screen, no weight,
+     and read through blur anyway. Colours are the theme's own palette. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <radialGradient id="a" cx="0.2" cy="0.82" r="0.8"><stop offset="0" stop-color="#2aa198" stop-opacity="0.6" /><stop offset="1" stop-color="#2aa198" stop-opacity="0" /></radialGradient>
+    <radialGradient id="b" cx="0.85" cy="0.15" r="0.7"><stop offset="0" stop-color="#268bd2" stop-opacity="0.5" /><stop offset="1" stop-color="#268bd2" stop-opacity="0" /></radialGradient>
+    <radialGradient id="c" cx="0.7" cy="0.85" r="0.6"><stop offset="0" stop-color="#b58900" stop-opacity="0.25" /><stop offset="1" stop-color="#b58900" stop-opacity="0" /></radialGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="#00212b" />
+  <rect width="1920" height="1080" fill="url(#c)" />
+  <rect width="1920" height="1080" fill="url(#a)" />
+  <rect width="1920" height="1080" fill="url(#b)" />
+</svg>

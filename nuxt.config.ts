@@ -1,5 +1,6 @@
 import type { LocaleObject } from '@nuxtjs/i18n'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import process from 'node:process'
 import { GROUND } from './app/theme/themes'
 import i18nLocales from './i18n/i18n.locales.json'
@@ -75,6 +76,29 @@ const flags = Object.fromEntries(locales.flatMap(l => {
   return name ? [[l.code, name]] : []
 }))
 
+/**
+ * Those flags as SVG markup, keyed by the names above — the whole of what the
+ * language picker and the player's track lists draw. A module of its own,
+ * `virtual:flags`, which `LangFlag` imports the first time one is on screen.
+ *
+ * It used to be @nuxt/icon's client bundle, and that was a plugin: its runtime,
+ * a SHA-256 and all 72 flags were 111 KB parsed on every launch of every device
+ * for a picture that two screens deep in Settings ever shows.
+ */
+const twemoji = createRequire(import.meta.url)('@iconify-json/twemoji/icons.json') as {
+  icons: Record<string, { body: string }>
+  aliases?: Record<string, { parent: string }>
+}
+const flagSvgs = Object.fromEntries(Object.values(flags).map(name => {
+  const [prefix, icon] = name.split(':') as [string, string]
+  const body = prefix === ESPERANTO.prefix
+    ? ESPERANTO.icons.esperanto.body
+    : (twemoji.icons[icon] ?? twemoji.icons[twemoji.aliases?.[icon]?.parent ?? ''])?.body
+  if (!body)
+    throw new Error(`No Twemoji flag named ${name}`)
+  return [name, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" aria-hidden="true">${body}</svg>`]
+}))
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-01-01',
   ssr: false,
@@ -87,7 +111,6 @@ export default defineNuxtConfig({
     '@nuxt/eslint',
     '@pinia/nuxt',
     '@nuxtjs/i18n',
-    '@nuxt/icon',
   ],
 
   /**
@@ -162,25 +185,6 @@ export default defineNuxtConfig({
     },
   },
 
-  /**
-   * The only icons that aren't @mdi/js are the language picker's flags, and
-   * they are inlined into the bundle rather than fetched: there is no Nitro
-   * server behind a `tauri://` origin to serve them and no promise of a network
-   * to reach api.iconify.design over. `clientBundle.scan` can't find them —
-   * the names are computed — so the list is the `flags` map above, which is
-   * also what the page looks them up by.
-   */
-  icon: {
-    provider: 'none',
-    serverBundle: false,
-    // Esperanto's flag is drawn in scripts/flag.ts rather than borrowed;
-    // a custom collection is bundled whole, so it needs no entry below.
-    customCollections: [ESPERANTO],
-    clientBundle: {
-      icons: Object.values(flags),
-    },
-  },
-
   vuetify: {
     moduleOptions: {
       styles: { configFile: 'app/assets/css/settings.scss' },
@@ -190,6 +194,10 @@ export default defineNuxtConfig({
       // `v-tooltip` is plugins/tooltip.client.ts, which mounts Vuetify's only
       // when something comes to read it — see there for what it cost a TV.
       ignoreDirectives: ['Tooltip'],
+      // The module's own `@layer` tag (rc.8 on) goes in ahead of `layers`
+      // below and names only Vuetify's five, so `app` and every UnoCSS layer
+      // were appended *after* vuetify-final — utilities beat every override.
+      cascadeLayers: false,
     },
     vuetifyOptions: vuetifyConfig,
   },
@@ -216,6 +224,11 @@ export default defineNuxtConfig({
   },
 
   vite: {
+    plugins: [{
+      name: 'ventic:flags',
+      resolveId: id => id === 'virtual:flags' ? '\0virtual:flags' : undefined,
+      load: id => id === '\0virtual:flags' ? `export default ${JSON.stringify(flagSvgs)}` : undefined,
+    }],
     clearScreen: false,
     // Tauri expects TAURI_-prefixed env vars to reach the client.
     envPrefix: ['VITE_', 'TAURI_'],

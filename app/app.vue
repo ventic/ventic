@@ -137,6 +137,24 @@ watchEffect(() => {
   document.documentElement.classList.toggle('reduce-effects', settings.reduceEffects)
 })
 
+// The glass, the same way: four variables and two classes, read by the one
+// rule in layers.css that draws every panel and every menu. Variables in the
+// last layer rather than inline on <html>, because the CSS box in Settings is
+// unlayered: it can't beat that rule's `!important`, and it couldn't beat an
+// inline style either — but it does beat a layered variable, which is what
+// lets a preset like "Liquid glass" in that box restyle the panels at all.
+// "Improve performance" still wins, with `!important` (see layers.css).
+const FROST = 'blur(24px) saturate(140%)'
+useStyleTag(computed(() => {
+  const tint = { solid: 1, frosted: ui.panelTint, clear: 0 }[ui.panels] ?? 0.78
+  // `none`, not a blur of nothing: a zero blur is still a readback of the frame.
+  return `@layer vuetify-final{:root{--panel-tint:${Math.round(tint * 100)}%;--panel-filter:${ui.panels === 'frosted' ? FROST : 'none'};--menu-tint:${ui.frostedMenus ? '78%' : '100%'};--menu-filter:${ui.frostedMenus ? FROST : 'none'}}}`
+}), { id: 'ventic-glass' })
+watchEffect(() => {
+  document.documentElement.classList.toggle('glass-edges', ui.glassEdges)
+  document.documentElement.classList.toggle('clear-panels', ui.panels === 'clear')
+})
+
 // An engine on the fallback path may implement `zoom` itself but not the
 // `Element.currentCSSZoom` accessor Vuetify reads it back with, and then its
 // overlay positioning silently skips the zoom correction and every tooltip and

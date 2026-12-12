@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { mdiImageOutline } from '@mdi/js'
-import { BACKDROP_MODES } from '~/stores/ui'
+import { BACKDROP_MODES, PANEL_STYLES } from '~/stores/ui'
 
 const ui = useUiStore()
+const settings = useSettingsStore()
 
 /**
  * The picture goes into localStorage, so it is re-encoded on the way in: a
@@ -116,6 +117,41 @@ async function choose(event: Event) {
       <settings-row :label="$t('Tint')">
         <settings-stepper v-model="ui.tint" :min="0.2" :max="1" :step="0.1" :format="percent" />
       </settings-row>
+    </settings-section>
+
+    <settings-section
+      :title="$t('Glass')"
+      :hint="$t('How the sidebar, the bars along the edges and the menus are drawn over the background.')"
+      :keywords="$t('transparent, translucent, see-through, frosted glass, liquid glass, sidebar, navigation bar, bottom bar, drawer, menus, panels')"
+    >
+      <settings-row :label="$t('Sidebar and bars')">
+        <settings-segment v-model="ui.panels" :options="PANEL_STYLES" inline />
+      </settings-row>
+      <settings-row v-if="ui.panels === 'frosted'" :label="$t('Panel tint')">
+        <settings-stepper v-model="ui.panelTint" :min="0.2" :max="1" :step="0.1" :format="percent" />
+      </settings-row>
+      <p v-if="ui.panels === 'clear'" class="text-body-medium opacity-70">
+        {{ $t('Transparent draws the sidebar\'s icons and labels straight over the background, with nothing behind them. It is also the cheapest of the three to draw.') }}
+      </p>
+      <v-switch
+        v-model="ui.frostedMenus"
+        color="primary"
+        density="comfortable"
+        hide-details
+        :label="$t('Frosted menus and dialogs')"
+        :description="$t('Off, they are solid, which is easier to read over a busy picture.')"
+      />
+      <v-switch
+        v-model="ui.glassEdges"
+        color="primary"
+        density="comfortable"
+        hide-details
+        :label="$t('Glass edges')"
+        :description="$t('A thin highlight round every panel and menu, the way light catches the edge of a pane of glass.')"
+      />
+      <p v-if="settings.reduceEffects" class="text-body-medium opacity-70">
+        {{ $t('Improve performance is on (Settings → Appearance → Display), so the frost is drawn solid until it is turned off.') }}
+      </p>
     </settings-section>
   </div>
 </template>

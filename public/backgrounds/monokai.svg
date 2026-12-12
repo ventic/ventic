@@ -1,0 +1,13 @@
+<!-- Monokai's background: its lime, its pink and its orange. Vector for the same reasons as ventic-dark.svg: any screen, no weight,
+     and read through blur anyway. Colours are the theme's own palette. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <radialGradient id="a" cx="0.15" cy="0.85" r="0.75"><stop offset="0" stop-color="#a6e22e" stop-opacity="0.45" /><stop offset="1" stop-color="#a6e22e" stop-opacity="0" /></radialGradient>
+    <radialGradient id="b" cx="0.9" cy="0.12" r="0.6"><stop offset="0" stop-color="#f92672" stop-opacity="0.4" /><stop offset="1" stop-color="#f92672" stop-opacity="0" /></radialGradient>
+    <radialGradient id="c" cx="0.6" cy="0.7" r="0.75"><stop offset="0" stop-color="#fd971f" stop-opacity="0.25" /><stop offset="1" stop-color="#fd971f" stop-opacity="0" /></radialGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="#1e1f1a" />
+  <rect width="1920" height="1080" fill="url(#c)" />
+  <rect width="1920" height="1080" fill="url(#a)" />
+  <rect width="1920" height="1080" fill="url(#b)" />
+</svg>

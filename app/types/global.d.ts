@@ -22,3 +22,9 @@ declare interface Window {
    */
   __tvHold?: () => boolean
 }
+
+/** The language flags as SVG markup, keyed by icon name — see `flagSvgs` in nuxt.config. */
+declare module 'virtual:flags' {
+  const svgs: Record<string, string>
+  export default svgs
+}

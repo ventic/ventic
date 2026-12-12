@@ -101,7 +101,7 @@ assert.match(
 
 for (const [what, re] of [
   ['transitions', /html\.reduce-effects \*[\s\S]{0,200}?transition:\s*none\s*!important/],
-  ['the frosted chrome', /html\.reduce-effects[\s\S]{0,400}?backdrop-filter:\s*none/],
+  ['the frosted chrome', /html\.reduce-effects\s*\{[^}]*--panel-filter:\s*none\s*!important[^}]*--menu-filter:\s*none\s*!important/],
   ['the backdrop art', /html\.reduce-effects \.ventic-backdrop\s*\{[^}]*display:\s*none/],
 ] as const)
   assert.match(layers, re, `reduce-effects must drop ${what}`)
@@ -116,12 +116,13 @@ assert.doesNotMatch(
 )
 
 // Unblurred, a translucent surface is a window onto the page behind it — so the
-// frost can't go without the surface turning solid in the same rule.
-assert.match(
-  layers,
-  /html\.reduce-effects \.panel[\s\S]{0,300}?backdrop-filter:\s*none;\s*background-color:\s*rgb\(var\(--v-theme-surface-container\)\)/,
-  'reduce-effects must make the frosted surfaces opaque, not only unblurred',
-)
+// frost can't go without the surface turning solid with it. It goes through the
+// variables the panels are drawn from (Settings → Appearance writes them), and
+// with `!important` so neither those settings nor the CSS box can win it back.
+// A *clear* panel is left clear: it has no frost to lose.
+assert.match(layers, /\.panel\s*\{[^}]*var\(--panel-tint[^}]*backdrop-filter:\s*var\(--panel-filter/, 'the panels must be drawn from the variables the switch overrides')
+assert.match(layers, /html\.reduce-effects\s*\{[^}]*--menu-tint:\s*100%\s*!important/, 'reduce-effects must make menus and dialogs opaque, not only unblurred')
+assert.match(layers, /html\.reduce-effects:not\(\.clear-panels\)\s*\{[^}]*--panel-tint:\s*100%\s*!important/, 'reduce-effects must make a frosted panel opaque, not only unblurred')
 
 // --- The rows ---
 

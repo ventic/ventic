@@ -2,12 +2,14 @@
 // The point of these asserts is legibility — a derived colour pair that fails
 // WCAG AA is text nobody can read, on every screen in the app at once.
 import assert from 'node:assert'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { contrast, fromHue, hueOf, luminance, mix, scheme, toRgb } from '../app/theme/palette'
 import { PRESET_LIST, PRESETS } from '../app/theme/presets'
 import { paintedTheme, themes } from '../app/theme/themes'
+import { CSS_PRESETS, hasPreset, withPreset } from '../app/utils/css-presets'
 import { backdropFor } from '../app/utils/tmdb'
 import vuetifyConfig from '../vuetify.config'
+import './i18n-stub'
 
 assert.deepEqual(toRgb('#ffffff'), [255, 255, 255])
 assert.deepEqual(toRgb('fff'), [255, 255, 255], 'short form, and the hash is optional')
@@ -187,5 +189,35 @@ for (const [name, { backdrop }] of PRESET_LIST) {
 // vuetify-nuxt-module serialises the config and drops the key.
 const btn = vuetifyConfig.defaults.VBtn as { VProgressCircular?: { color?: string } }
 assert.equal(btn.VProgressCircular?.color, 'currentColor', 'a button\'s loading spinner inherits its label colour')
+
+// --- Theme backgrounds and the glass ---
+
+// A theme's picture is two files: the one behind the app and the tile's copy
+// (a photograph only — the drawn ones are vectors). And a photograph is never
+// shipped without the credit its licence asks for.
+for (const [name, p] of PRESET_LIST) {
+  const image = p.backdrop?.image
+  if (!image)
+    continue
+  assert.ok(existsSync(`public${image}`), `${name}'s background ${image} is missing`)
+  if (image.endsWith('.webp')) {
+    assert.ok(existsSync(`public${image.replace('/backgrounds/', '/backgrounds/thumbs/')}`), `${name}'s background has no thumbnail for the theme grid`)
+    assert.ok(p.backdrop?.credit?.by && p.backdrop.credit.licence && p.backdrop.credit.url, `${name}'s photograph has no credit`)
+  }
+}
+
+// The presets restyle the panels only through the variables layers.css reads
+// — an unlayered rule can't beat that rule's `!important` — so a name that
+// drifts on either side is a preset that silently does nothing.
+const layers = readFileSync('app/assets/css/layers.css', 'utf8')
+for (const preset of CSS_PRESETS) {
+  for (const [, variable] of preset.css.matchAll(/(--(?:panel|menu)-[a-z]+)\s*:/g))
+    assert.ok(layers.includes(`var(${variable}`), `preset ${preset.id} sets ${variable}, which layers.css never reads`)
+  const on = withPreset('a { color: red }', preset, true)
+  assert.ok(hasPreset(on, preset.id))
+  assert.equal(withPreset(on, preset, true), on, 'adding a preset twice adds it once')
+  assert.equal(withPreset(on, preset, false), 'a { color: red }', 'taking a preset out leaves exactly what was there')
+  assert.equal(withPreset(withPreset('', preset, true), preset, false), '')
+}
 
 console.log('check-theme: ok')

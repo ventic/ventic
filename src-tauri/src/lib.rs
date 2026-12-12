@@ -187,7 +187,9 @@ fn can_self_update() -> bool {
 			// the updater has to rewrite. Without it we are running the unpacked
 			// tree out of an extracted AppDir, where there is nothing to replace.
 			Some(BundleType::AppImage) => std::env::var_os("APPIMAGE").is_some(),
-			Some(BundleType::Deb | BundleType::Rpm) | None => false,
+			// A distribution's package manager owns these files, and holds a
+			// hash of each one it would find rewritten.
+			Some(BundleType::Deb | BundleType::Rpm | BundleType::Pacman) | None => false,
 		}
 	}
 }

@@ -31,12 +31,17 @@ const tv = isTv() === true
            itself only insets the top. -->
       <!-- On a television the page starts beside the rail's icons, and a little
            way down from the top edge now that no app bar is holding it there. -->
-      <div class="flex h-full flex-col" :class="tv ? 'ps-20 pt-4' : mobile ? 'pt-[var(--safe-top)]' : 'safe-inset'">
+      <div class="relative flex h-full flex-col" :class="tv ? 'ps-20 pt-4' : mobile ? 'pt-[var(--safe-top)]' : 'safe-inset'">
         <app-bar v-if="!tv" />
         <offline-banner />
         <!-- data-dpad-start: where a remote picks up focus after a navigation,
              so it lands on the page instead of the toolbar above it. -->
-        <div data-dpad-start class="min-h-0 flex-1">
+        <!-- On a phone the bar along the bottom floats over the page, so the
+             page scrolls on underneath it and its frost has something to show;
+             `under-nav` gives every scroller the bar's height of room at the
+             end (assets/css/layers.css), or its last row would sit behind the
+             bar for good. -->
+        <div data-dpad-start class="min-h-0 flex-1" :class="mobile && 'under-nav'">
           <slot />
         </div>
         <app-nav v-if="mobile" />

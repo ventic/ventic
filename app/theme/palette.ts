@@ -117,16 +117,20 @@ const EXTRA_ROLES = {
  * list rather than spelled out here: a token added upstream then arrives on its
  * own, and one renamed can't silently keep its old value.
  */
-export function scheme(source: string, dark: boolean): Record<string, string> {
+export function scheme(source: string, dark: boolean, only?: readonly (keyof typeof MaterialDynamicColors)[]): Record<string, string> {
   // `tonalSpot` is Material's default and what Android itself uses.
   const s = new SchemeTonalSpot(hct(source), dark, 0)
 
   const out: Record<string, string> = {}
   for (const [name, colour] of Object.entries(MaterialDynamicColors)) {
     // The palette key colours are the generator's own scaffolding, not roles.
-    if (colour instanceof DynamicColor && !name.endsWith('PaletteKeyColor'))
+    if (colour instanceof DynamicColor && !name.endsWith('PaletteKeyColor') && (!only || only.includes(name as never)))
       out[name.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)] = hexFromArgb(colour.getArgb(s))
   }
+  // A preview asks for a handful of roles, at a quarter of the cost (most of
+  // the rest is the three custom colours below, each a palette of its own).
+  if (only)
+    return out
   // Vuetify's own name for the brightest surface; MD3 calls it surface-bright.
   out['surface-light'] = out['surface-bright']!
 

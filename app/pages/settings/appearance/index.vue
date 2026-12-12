@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import type { ThemeName } from '~/theme/presets'
-import { mdiCheck } from '@mdi/js'
+import { mdiCheck, mdiOpenInNew } from '@mdi/js'
 import { fromHue, hueOf, scheme } from '~/theme/palette'
 import { PRESET_LIST, PRESETS } from '~/theme/presets'
-import { isGenerated, themes } from '~/theme/themes'
+import { isGenerated } from '~/theme/themes'
 
 const settings = useSettingsStore()
 const ui = useUiStore()
+// Every fixed theme's colours, as Vuetify was handed them at build time. Reading
+// them back is free; building them here was all 26 palettes' colour science as
+// the grid opened, which was most of the 0.7 s this page took on the test TV.
+const vuetifyThemes = useTheme().themes
 
 const tv = isTv() === true
 
@@ -29,22 +33,52 @@ const groups = computed(() => {
   return filter.value === 'dark' ? [dark] : filter.value === 'light' ? [light] : [dark, light]
 })
 
-/** The generated palettes, live — their tiles have to move as the slider does. */
-const live = computed(() => ({
-  generated: scheme(settings.source, true),
-  generatedLight: scheme(settings.source, false),
-}))
+/**
+ * The generated palettes, live — their tiles have to move as the slider does.
+ * Only the four roles a tile paints, and each only once its tile is drawn (the
+ * filter shows one of the two): a whole palette apiece was 190 ms of the TV's
+ * time on every visit.
+ */
+const PREVIEW = ['background', 'surfaceContainerHigh', 'onSurface', 'primary'] as const
+const live = {
+  generated: computed(() => scheme(settings.source, true, PREVIEW)),
+  generatedLight: computed(() => scheme(settings.source, false, PREVIEW)),
+}
 
 /** What a tile paints: the theme's own colours, and the background it brings. */
 function preview(name: ThemeName) {
-  const c = isGenerated(name) ? live.value[name as 'generated'] : themes[name].colors!
+  const c = isGenerated(name) ? live[name as 'generated'].value : vuetifyThemes.value[name]!.colors
   return {
     background: c.background as string,
     panel: c['surface-container-high'] as string,
     text: c['on-surface'] as string,
     primary: c.primary as string,
-    image: PRESETS[name].backdrop?.image,
+    image: thumb(PRESETS[name].backdrop?.image),
   }
+}
+
+/**
+ * The tile's picture: a 320px copy of a photograph rather than the photograph.
+ * Twenty-one 1920x1080 decodes for twenty-one thumbnails was ~170 MB of image
+ * memory on a page a television opens with a remote; the drawn ones are
+ * vectors and draw at any size for nothing.
+ */
+function thumb(image?: string) {
+  return image?.endsWith('.webp') ? image.replace('/backgrounds/', '/backgrounds/thumbs/') : image
+}
+
+/**
+ * Whose photograph is behind the app, while it is one a theme brought. Every
+ * licence here asks for the credit, and this is where someone looking at the
+ * picture would look for it.
+ */
+const credit = computed(() => {
+  const backdrop = PRESETS[settings.theme as ThemeName]?.backdrop
+  return backdrop?.credit && ui.backdropMode === 'custom' && ui.backdropImage === backdrop.image ? backdrop.credit : undefined
+})
+
+function open(url: string) {
+  useTauriShellOpen(url).catch(() => window.open(url, '_blank'))
 }
 
 /**
@@ -127,6 +161,13 @@ const spectrum = `linear-gradient(to right, ${Array.from({ length: 13 }, (_, i) 
         </button>
       </div>
     </section>
+
+    <p v-if="credit" class="text-body-small flex flex-wrap items-center gap-x-1 opacity-70">
+      {{ $t('Background photo by {author}, {licence}.', { author: credit.by, licence: credit.licence }) }}
+      <v-btn :append-icon="mdiOpenInNew" variant="text" size="small" density="comfortable" @click="open(credit.url)">
+        {{ $t('Wikimedia Commons') }}
+      </v-btn>
+    </p>
 
     <!-- Only with a generated palette current: the slider has nothing to move
          otherwise, and picking a theme is the way back to a fixed one. -->

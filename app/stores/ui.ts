@@ -18,6 +18,22 @@ export const BACKDROP_MODES: { value: BackdropMode, title: () => string }[] = [
   { value: 'off', title: () => $t('None') },
 ]
 
+/**
+ * How the sidebar and the bars along the edges are drawn over the background:
+ * a solid colour, a tinted frost, or nothing at all — the page's own icons and
+ * labels straight over the picture. Transparent is the cheapest of the three to draw,
+ * because a frost is a readback and blur of everything behind it.
+ */
+export type PanelStyle = 'solid' | 'frosted' | 'clear'
+
+export const PANEL_STYLES: { value: PanelStyle, title: () => string }[] = [
+  { value: 'solid', title: () => $t('Solid') },
+  { value: 'frosted', title: () => $t('Frosted') },
+  // Not "Clear": that key is already the verb (clear a list), and in most
+  // languages the two are different words.
+  { value: 'clear', title: () => $t('Transparent') },
+]
+
 // `title` is a function for the same reason SECTIONS' is — see the settings
 // store: built at module load, before `$t` has a locale to read.
 export const LAYOUTS: { value: Layout, title: () => string, icon: string }[] = [
@@ -96,6 +112,15 @@ export const useUiStore = defineStore('ui', () => {
 
   const blur = useLocalStorage(scoped('ventic.blur'), 44)
   const tint = useLocalStorage(scoped('ventic.tint'), 0.92)
+
+  /** The sidebar and the bars — see `PanelStyle`, and `--panel-*` in assets/css/layers.css. */
+  const panels = useLocalStorage<PanelStyle>(scoped('ventic.panels'), 'frosted')
+  /** How much of the theme's colour a frosted panel keeps, 0.2–1. */
+  const panelTint = useLocalStorage(scoped('ventic.panelTint'), 0.78)
+  /** Menus, sheets and dialogs frosted like the panels, or solid. Never clear: they sit over text. */
+  const frostedMenus = useLocalStorage(scoped('ventic.frostedMenus'), true)
+  /** A lit edge round every glass surface, the way light catches the rim of a pane. */
+  const glassEdges = useLocalStorage(scoped('ventic.glassEdges'), false)
 
   /** Where the art behind the app comes from, if anywhere. */
   const backdropMode = useLocalStorage<BackdropMode>(scoped('ventic.backdropMode'), 'art')
@@ -239,5 +264,5 @@ export const useUiStore = defineStore('ui', () => {
   // Sweeping the cursor across a grid would otherwise queue a crossfade per card.
   const preview = useDebounceFn(hover, 120)
 
-  return { layout, hideWatched, hideUnreleased, homeSuggestions, cardWidth, castWidth, gridColumns, rowCard, posterSize, profileSize, rail, drawer, menuFor, pending, castSubtitle, pairing, blur, tint, backdropMode, backdropImage, backdropFollowsHover, artOverCustom, shownArt, selected, art, backdrop, isGrid, isDetailed, select, ambient, release, hover, preview }
+  return { layout, hideWatched, hideUnreleased, homeSuggestions, cardWidth, castWidth, gridColumns, rowCard, posterSize, profileSize, rail, drawer, menuFor, pending, castSubtitle, pairing, blur, tint, panels, panelTint, frostedMenus, glassEdges, backdropMode, backdropImage, backdropFollowsHover, artOverCustom, shownArt, selected, art, backdrop, isGrid, isDetailed, select, ambient, release, hover, preview }
 })

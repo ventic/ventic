@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiRestore } from '@mdi/js'
+import { mdiCheck, mdiCreation, mdiRestore } from '@mdi/js'
 
 const settings = useSettingsStore()
 const ui = useUiStore()
@@ -20,6 +20,12 @@ const scales = computed(() => {
 })
 
 const px = (value: number) => $t('{size} px', { size: value })
+
+// The CSS box's presets: each a switch that adds or takes out its own block.
+const presets = computed(() => CSS_PRESETS.map(p => ({ ...p, on: hasPreset(settings.customCss, p.id) })))
+
+// Read back after the browser has had a go at it, a beat behind the typing.
+const dropped = refDebounced(computed(() => droppedRules(settings.customCss)), 400)
 
 const scale = computed({
   // A value the old slider saved need not be on the list, so show the nearest —
@@ -88,15 +94,36 @@ const scale = computed({
               </template>
             </i18n-t>
           </p>
+          <div class="flex flex-wrap items-center gap-2 pb-3">
+            <span class="text-label-large opacity-70">{{ $t('Presets') }}</span>
+            <v-btn
+              v-for="p in presets"
+              :key="p.id"
+              :prepend-icon="p.on ? mdiCheck : mdiCreation"
+              :variant="p.on ? 'flat' : 'tonal'"
+              size="small"
+              :aria-pressed="p.on"
+              @click="settings.customCss = withPreset(settings.customCss, p, !p.on)"
+            >
+              {{ p.title() }}
+            </v-btn>
+          </div>
           <v-textarea
             v-model="settings.customCss"
             :label="$t('Global CSS')"
             placeholder=".v-toolbar { letter-spacing: 0.5px }"
-            rows="8"
+            rows="10"
+            auto-grow
+            max-rows="24"
             spellcheck="false"
-            class="font-mono text-body-small"
+            autocapitalize="off"
+            autocomplete="off"
+            class="custom-css"
             hide-details
           />
+          <p v-if="dropped" class="text-body-small pt-2 text-error">
+            {{ $t('{count} rules couldn\'t be read and are being skipped. Check for a missing brace or a misspelt property.', { count: dropped }) }}
+          </p>
           <v-btn
             v-if="settings.customCss"
             :prepend-icon="mdiRestore"
@@ -112,3 +139,15 @@ const scale = computed({
     </v-expansion-panels>
   </div>
 </template>
+
+<style scoped>
+/* Code wants a code face, tab stops and no wrapping a line in half. */
+.custom-css :deep(textarea) {
+  font-family: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  tab-size: 2;
+  white-space: pre;
+  overflow-x: auto;
+}
+</style>

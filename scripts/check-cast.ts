@@ -523,7 +523,7 @@ assert.match(watch, /route\.query\.cast \? settings\.castTarget : null[\s\S]{0,1
 // the bare call back.
 const http = readFileSync(new URL(import.meta.resolve('@tauri-apps/plugin-http')), 'utf8')
 assert.match(http, /fetch_cancel', \{ rid \}\)\.catch\(/, 'plugin-http swallows a late abort')
-assert.match(http, /fetch_cancel_body', \{ rid: responseRid \}\)\.catch\(/, 'and a late drop of the body')
+assert.match(http, /fetch_cancel_body', \{\s*rid: responseRid\s*\}\)\.catch\(/, 'and a late drop of the body')
 
 console.log('cast: ok')
 process.exit(0)

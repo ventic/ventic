@@ -32,6 +32,18 @@ export interface Backdrop {
   blur?: number
   /** 0.2–1, matching the slider. */
   tint?: number
+  /**
+   * Whose picture it is, for a photograph — shown under the theme grid while
+   * it is the background, which is the attribution every licence here asks
+   * for. Each is a Wikimedia Commons file; public/backgrounds/CREDITS.md has
+   * the full list and what was done to them.
+   */
+  credit?: { by: string, licence: string, url: string }
+}
+
+/** A photograph from Wikimedia Commons, by file name. */
+function commons(image: string, by: string, licence: string, file: string): Backdrop {
+  return { mode: 'custom', image: `/backgrounds/${image}.webp`, credit: { by, licence, url: `https://commons.wikimedia.org/wiki/File:${file}` } }
 }
 
 export interface Preset {
@@ -121,12 +133,37 @@ const TABLE = {
     surface: '#000000',
     accent: '#9fd8ff',
     colors: { background: '#000000' },
+    backdrop: commons('midnight', 'ESO/S. Brunier', 'CC BY 4.0', 'ESO_-_Milky_Way.jpg'),
   },
 
-  carbon: { title: 'Carbon', dark: true, surface: '#161616', accent: '#78a9ff' },
-  mono: { title: 'Monochrome', dark: true, surface: '#17171a', accent: '#d6d6dd' },
-  nord: { title: 'Nord', dark: true, surface: '#272c36', accent: '#88c0d0' },
-  tokyo: { title: 'Tokyo Night', dark: true, surface: '#1a1b26', accent: '#7aa2f7' },
+  carbon: {
+    title: 'Carbon',
+    dark: true,
+    surface: '#161616',
+    accent: '#78a9ff',
+    backdrop: commons('carbon', 'W.carter', 'CC BY-SA 4.0', 'Forested_hills_in_Lysekil_in_fog_-_B%26W.jpg'),
+  },
+  mono: {
+    title: 'Monochrome',
+    dark: true,
+    surface: '#17171a',
+    accent: '#d6d6dd',
+    backdrop: commons('mono', 'Ansel Adams, National Archives', 'Public domain', 'Adams_The_Tetons_and_the_Snake_River.jpg'),
+  },
+  nord: {
+    title: 'Nord',
+    dark: true,
+    surface: '#272c36',
+    accent: '#88c0d0',
+    backdrop: commons('nord', 'U.S. Air Force, Joshua Strang', 'Public domain', 'Aurora_borealis_over_Eielson_Air_Force_Base,_Alaska.jpg'),
+  },
+  tokyo: {
+    title: 'Tokyo Night',
+    dark: true,
+    surface: '#1a1b26',
+    accent: '#7aa2f7',
+    backdrop: commons('tokyo', 'David Kernan', 'CC BY 4.0', 'Minato_City,_Tokyo,_Japan_(Night).jpg'),
+  },
 
   // Catppuccin ships its own surfaces (crust → surface2), and they're tinted blue,
   // not grey — the generated ramp mixes toward white and washes that out.
@@ -153,18 +190,63 @@ const TABLE = {
       // Catppuccin's own error container (surface2 behind the same pink) is 2.9:1
       // and unreadable — the generated one stays.
     },
+    backdrop: commons('mocha', 'Krokus', 'CC BY-SA 3.0', 'Sunset_in_Mongolia_Terkhiin_Tsagaan_Nuur.jpg'),
   },
 
-  dracula: { title: 'Dracula', dark: true, surface: '#282a36', accent: '#bd93f9' },
-  rosepine: { title: 'Rosé Pine', dark: true, surface: '#191724', accent: '#ebbcba' },
-  gruvbox: { title: 'Gruvbox', dark: true, surface: '#282828', accent: '#fabd2f' },
-  monokai: { title: 'Monokai', dark: true, surface: '#272822', accent: '#a6e22e' },
-  solarizedDark: { title: 'Solarized Dark', dark: true, surface: '#002b36', accent: '#2aa198' },
-  ember: { title: 'Ember', dark: true, surface: '#141110', accent: '#ffb787' },
-  forest: { title: 'Forest', dark: true, surface: '#0e1512', accent: '#8fd8a8' },
-  abyss: { title: 'Abyss', dark: true, surface: '#0b1a2b', accent: '#58c4ff' },
-  crimson: { title: 'Crimson', dark: true, surface: '#1a1012', accent: '#ff9aa2' },
-  amethyst: { title: 'Amethyst', dark: true, surface: '#1b1526', accent: '#cfa8ff' },
+  // The three editor themes no photograph is about get their palette drawn
+  // instead, the way Ventic Dark's is.
+  dracula: { title: 'Dracula', dark: true, surface: '#282a36', accent: '#bd93f9', backdrop: { mode: 'custom', image: '/backgrounds/dracula.svg' } },
+  rosepine: {
+    title: 'Rosé Pine',
+    dark: true,
+    surface: '#191724',
+    accent: '#ebbcba',
+    backdrop: commons('rosepine', 'Basile Morin', 'CC BY-SA 4.0', 'Colorful_sky_with_pink_clouds_reflecting_in_the_water_of_a_paddy_field_and_mountains_at_dusk_Vang_Vieng_Laos.jpg'),
+  },
+  gruvbox: {
+    title: 'Gruvbox',
+    dark: true,
+    surface: '#282828',
+    accent: '#fabd2f',
+    backdrop: commons('gruvbox', 'Reinhold Möller', 'CC BY-SA 4.0', 'Bamberg_Bruderwald_Herbst-20151102-RM-110637.jpg'),
+  },
+  monokai: { title: 'Monokai', dark: true, surface: '#272822', accent: '#a6e22e', backdrop: { mode: 'custom', image: '/backgrounds/monokai.svg' } },
+  solarizedDark: { title: 'Solarized Dark', dark: true, surface: '#002b36', accent: '#2aa198', backdrop: { mode: 'custom', image: '/backgrounds/solarized-dark.svg' } },
+  ember: {
+    title: 'Ember',
+    dark: true,
+    surface: '#141110',
+    accent: '#ffb787',
+    backdrop: commons('ember', 'Märt Kose', 'CC BY-SA 3.0 EE', 'Roosa_hommikuudu_Tolkuse_rabas.jpg'),
+  },
+  forest: {
+    title: 'Forest',
+    dark: true,
+    surface: '#0e1512',
+    accent: '#8fd8a8',
+    backdrop: commons('forest', 'ForestWander', 'CC BY-SA 3.0 US', 'Forest-floor-spring-ferns_-_West_Virginia_-_ForestWander.jpg'),
+  },
+  abyss: {
+    title: 'Abyss',
+    dark: true,
+    surface: '#0b1a2b',
+    accent: '#58c4ff',
+    backdrop: commons('abyss', 'Mariam Gamal', 'CC BY-SA 4.0', 'Chasing_under_the_blue_waters.jpg'),
+  },
+  crimson: {
+    title: 'Crimson',
+    dark: true,
+    surface: '#1a1012',
+    accent: '#ff9aa2',
+    backdrop: commons('crimson', 'dabldy', 'CC BY-SA 3.0', 'Ipanema_Silhouettes_in_Red.jpg'),
+  },
+  amethyst: {
+    title: 'Amethyst',
+    dark: true,
+    surface: '#1b1526',
+    accent: '#cfa8ff',
+    backdrop: commons('amethyst', 'Michael Mueller', 'CC BY 2.0', 'Amethyst_4.jpg'),
+  },
 
   /* --- Light --------------------------------------------------------------- */
 
@@ -198,14 +280,62 @@ const TABLE = {
     backdrop: { mode: 'custom', image: '/backgrounds/ventic-light.svg' },
   },
 
-  paper: { title: 'Paper', dark: false, surface: '#fdf8f1', accent: '#7a5900' },
-  latte: { title: 'Latte', dark: false, surface: '#eff1f5', accent: '#1b57cf' },
-  solarizedLight: { title: 'Solarized Light', dark: false, surface: '#fdf6e3', accent: '#0f6a9c' },
-  gruvboxLight: { title: 'Gruvbox Light', dark: false, surface: '#fbf1c7', accent: '#af3a03' },
-  frost: { title: 'Frost', dark: false, surface: '#eceff4', accent: '#41618c' },
-  mint: { title: 'Mint', dark: false, surface: '#eef4f0', accent: '#0c6b4f' },
-  blossom: { title: 'Blossom', dark: false, surface: '#fdf0f4', accent: '#b4326a' },
-  lavender: { title: 'Lavender', dark: false, surface: '#f3f0fa', accent: '#6b4fbb' },
+  paper: {
+    title: 'Paper',
+    dark: false,
+    surface: '#fdf8f1',
+    accent: '#7a5900',
+    backdrop: commons('paper', 'Clément Bardot', 'CC BY-SA 4.0', 'Dunes,_D%C3%A9sert_du_Thar.jpg'),
+  },
+  latte: {
+    title: 'Latte',
+    dark: false,
+    surface: '#eff1f5',
+    accent: '#1b57cf',
+    backdrop: commons('latte', 'Jakub Fryš', 'CC BY-SA 4.0', 'Misty_Minnewanka_Lake.jpg'),
+  },
+  solarizedLight: {
+    title: 'Solarized Light',
+    dark: false,
+    surface: '#fdf6e3',
+    accent: '#0f6a9c',
+    backdrop: commons('solarized-light', 'Jörg Braukmann', 'CC BY-SA 4.0', 'Strand_und_D%C3%BCnen_im_Nordosten_von_Wangerooge_01.jpg'),
+  },
+  gruvboxLight: {
+    title: 'Gruvbox Light',
+    dark: false,
+    surface: '#fbf1c7',
+    accent: '#af3a03',
+    backdrop: commons('gruvbox-light', 'Dietmar Rabich', 'CC BY-SA 4.0', 'D%C3%BClmen,_B%C3%B6rnste,_Waldweg_--_2015_--_4649.jpg'),
+  },
+  frost: {
+    title: 'Frost',
+    dark: false,
+    surface: '#eceff4',
+    accent: '#41618c',
+    backdrop: commons('frost', 'Jörg Braukmann', 'CC BY-SA 4.0', 'Raureif_in_der_Hessischen_Rh%C3%B6n.jpg'),
+  },
+  mint: {
+    title: 'Mint',
+    dark: false,
+    surface: '#eef4f0',
+    accent: '#0c6b4f',
+    backdrop: commons('mint', 'Balise42', 'CC BY-SA 4.0', 'Green_and_white_leaves.jpg'),
+  },
+  blossom: {
+    title: 'Blossom',
+    dark: false,
+    surface: '#fdf0f4',
+    accent: '#b4326a',
+    backdrop: commons('blossom', 'Dreamy Pixel', 'CC BY 4.0', 'Cherry_blossoms_with_blue_sky_above.jpg'),
+  },
+  lavender: {
+    title: 'Lavender',
+    dark: false,
+    surface: '#f3f0fa',
+    accent: '#6b4fbb',
+    backdrop: commons('lavender', 'Wilfredo Rodríguez', 'CC0', 'Lavender_field_at_La_Seigneurie_de_l%27%C3%8Ele_d%27Orl%C3%A9ans_2.jpg'),
+  },
 } satisfies Record<string, Preset>
 
 export type ThemeName = keyof typeof TABLE

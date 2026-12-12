@@ -47,12 +47,25 @@ const inMore = computed(() => ['anime', 'live', 'calendar'].includes(name.value)
 
 watch(() => route.fullPath, () => (sheet.value = false))
 
+// The bar floats over the page (layouts/default.vue), and every scroller under
+// it ends with this much room — measured, because the labels are in whatever
+// language the app is, the gesture pill's inset is the phone's to decide, and
+// a preset in the CSS box may lift the bar off the edge. From its top to the
+// bottom of the page, so a margin under it counts too.
+const bar = useTemplateRef('bar')
+useResizeObserver(bar, () => {
+  const el = bar.value
+  if (el?.offsetParent)
+    document.documentElement.style.setProperty('--nav-height', `${el.offsetParent.clientHeight - el.offsetTop}px`)
+})
+onUnmounted(() => document.documentElement.style.removeProperty('--nav-height'))
+
 const TAB = 'flex flex-1 flex-col items-center gap-1 border-0 bg-transparent px-1 pb-2.5 pt-2.5 text-label-medium outline-none transition-colors'
 const PILL = 'grid h-8 w-16 place-items-center rounded-full transition-colors'
 </script>
 
 <template>
-  <nav class="panel flex shrink-0 pb-[var(--safe-bottom)]">
+  <nav ref="bar" class="panel bottom-bar absolute inset-x-0 bottom-0 z-2 flex pb-[var(--safe-bottom)]">
     <nuxt-link
       v-for="tab in tabs"
       :key="tab.to"
