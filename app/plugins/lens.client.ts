@@ -73,7 +73,7 @@ export default defineNuxtPlugin(() => {
         only.setAttribute(k, v)
       filter.append(shift, only)
     })
-    for (const [a, b, out] of [['c0', 'c1', 'rg'], ['rg', 'c2', 'rgb']]) {
+    for (const [a, b, out] of [['c0', 'c1', 'rg'], ['rg', 'c2', 'rgb']] as const) {
       const add = document.createElementNS(SVG, 'feBlend')
       for (const [k, v] of Object.entries({ in: a, in2: b, mode: 'screen', result: out }))
         add.setAttribute(k, v)
