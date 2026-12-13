@@ -373,6 +373,21 @@ button[aria-pressed='true']:not(.segment > button) {
   font-weight: 600;
 }
 
+/* Hand-made tab rows (the player's subtitle panel), found by their roles.
+   Only the inside is touched: the player's panel is a hole cut in the video
+   window, where a shadow or a see-through fill would be sliced off. */
+[role='tablist']:not(.v-tabs):has(> [role='tab']) {
+  background-image: var(--lg-sheen);
+  box-shadow: var(--lg-rim);
+}
+
+[role='tablist']:not(.v-tabs) > [role='tab'][aria-selected='true'] {
+  background: var(--lg-drop-gloss), var(--lg-drop-fill) !important;
+  box-shadow: var(--lg-rim-bright);
+  color: rgb(var(--v-theme-primary)) !important;
+  font-weight: 600;
+}
+
 /* What was just chosen settles like a drop landing: Vuetify slides the tab
    slider with a scripted transform, and this is the separate scale property, so the
    two stack instead of fighting. Only inside a group being used, so nothing
