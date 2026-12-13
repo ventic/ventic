@@ -180,6 +180,28 @@ html.lens:not(.reduce-effects) .bottom-bar {
   border-radius: 28px;
 }
 
+/* iOS 26's tab bar: the tab you are on is a drop around its icon and its
+   name together, which lands when you move to it, where MD3 tints a pill
+   behind the icon alone. */
+.bottom-bar > :is(a, button) {
+  margin: 6px 0;
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+  border-radius: 999px;
+  justify-content: center;
+}
+
+.bottom-bar > :is(a, button) > span:first-child {
+  background: transparent !important;
+}
+
+.bottom-bar > :is([aria-current='page'], button.text-primary) {
+  background: var(--lg-drop-gloss), var(--lg-drop-fill);
+  box-shadow: var(--lg-rim-bright);
+  font-weight: 600;
+  animation: lg-pop 420ms var(--lg-spring);
+}
+
 .v-tooltip > .v-overlay__content,
 .v-snackbar__wrapper {
   background: var(--lg-sheen), color-mix(in srgb, rgb(var(--v-theme-surface-container)) 72%, transparent);
