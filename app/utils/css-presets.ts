@@ -195,7 +195,7 @@ html.light {
 /* --- Groups: one capsule, the chosen one a drop of glass inside it --- */
 .v-btn-toggle,
 .v-tabs--inset,
-.rounded-full:has(> button[aria-pressed]) {
+.segment {
   background: var(--lg-sheen), var(--lg-fill);
   box-shadow: var(--lg-rim), var(--lg-drop-sm);
   backdrop-filter: var(--lg-blur);
@@ -208,7 +208,8 @@ html.light {
 
 .v-btn-toggle > .v-btn--active,
 .v-tabs--inset .v-tab__slider,
-button[aria-pressed='true'] {
+.segment-thumb,
+button[aria-pressed='true']:not(.segment > button) {
   background-color: var(--lg-drop-fill);
   background-image: var(--lg-drop-gloss);
   box-shadow: var(--lg-rim-bright);
@@ -219,7 +220,8 @@ button[aria-pressed='true'] {
 }
 
 .v-tabs--inset .v-tab--selected,
-button[aria-pressed='true'] {
+.segment > button[aria-pressed='true'],
+button[aria-pressed='true']:not(.segment > button) {
   color: rgb(var(--v-theme-primary));
   font-weight: 600;
 }
