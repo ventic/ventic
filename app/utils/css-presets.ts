@@ -193,6 +193,34 @@ html.lens:not(.reduce-effects) .bottom-bar {
   border-radius: 28px;
 }
 
+/* Collapsed to a rail the sidebar is no surface at all (layers.css), so it
+   gets no rim either, or a lone edge is left standing down the page. The stop
+   you are on is a drop, as in the phone's bar. */
+.v-navigation-drawer--rail.panel {
+  background-image: none;
+  box-shadow: none;
+}
+
+.v-navigation-drawer--rail nav > a {
+  border-radius: 20px;
+  transition: background-color 0.2s;
+}
+
+.v-navigation-drawer--rail nav > a > span:first-child {
+  background: transparent !important;
+}
+
+.v-navigation-drawer--rail nav > a:is(:hover, :focus-visible):not([aria-current='page']) {
+  background-color: color-mix(in srgb, rgb(var(--v-theme-on-surface)) 8%, transparent);
+}
+
+.v-navigation-drawer--rail nav > a[aria-current='page'] {
+  background: var(--lg-drop-gloss), var(--lg-drop-fill);
+  box-shadow: var(--lg-rim-bright);
+  color: rgb(var(--v-theme-primary));
+  animation: lg-pop calc(420ms * var(--lg-motion)) var(--lg-spring);
+}
+
 /* Transparent panels move a bare sidebar's column toward the page, which has
    no edge of its own to be inset from. This one floats as a pane again, so it
    is inset from its own rim, the same 8px either side. */
