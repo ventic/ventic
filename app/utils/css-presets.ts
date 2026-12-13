@@ -178,6 +178,13 @@ html.light {
   backdrop-filter: var(--lg-blur);
 }
 
+/* Under the pointer the glass catches more light, rather than Material's
+   wash of the text colour. */
+.v-btn:is(.v-btn--variant-tonal, .v-btn--variant-outlined, .v-btn--variant-elevated, .v-btn--variant-flat):hover:not(.v-btn--disabled) > .v-btn__overlay {
+  opacity: 0.1;
+  background: linear-gradient(180deg, #fff, transparent 80%);
+}
+
 /* Icons: a bubble of glass under the pointer or the remote, and always on the
    app bar, where iOS keeps its toolbar buttons. */
 .v-btn--icon.v-btn--variant-text:is(:hover, :focus-visible),
@@ -224,6 +231,44 @@ button[aria-pressed='true']:not(.segment > button) {
 button[aria-pressed='true']:not(.segment > button) {
   color: rgb(var(--v-theme-primary));
   font-weight: 600;
+}
+
+/* What was just chosen settles like a drop landing: Vuetify slides the tab
+   slider with a scripted transform, and this is the separate scale property, so the
+   two stack instead of fighting. Only inside a group being used, so nothing
+   jiggles as a page opens. */
+.v-tabs--inset:focus-within .v-tab--selected .v-tab__slider {
+  animation: lg-land 560ms ease-out;
+}
+
+.v-btn-toggle:focus-within > .v-btn--active,
+.v-chip-group:focus-within .v-chip.bg-primary,
+.v-list:focus-within > .v-list-item--active {
+  animation: lg-pop 480ms var(--lg-spring);
+}
+
+@keyframes lg-land {
+  0%, 38% {
+    scale: 1;
+  }
+  58% {
+    scale: 1.08 0.9;
+  }
+  78% {
+    scale: 0.97 1.04;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes lg-pop {
+  0% {
+    scale: 0.9;
+  }
+  100% {
+    scale: 1;
+  }
 }
 
 /* --- Lists: the current row is a drop too --- */
