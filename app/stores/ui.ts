@@ -113,8 +113,13 @@ export const useUiStore = defineStore('ui', () => {
   const blur = useLocalStorage(scoped('ventic.blur'), 44)
   const tint = useLocalStorage(scoped('ventic.tint'), 0.92)
 
-  /** The sidebar and the bars — see `PanelStyle`, and `--panel-*` in assets/css/layers.css. */
-  const panels = useLocalStorage<PanelStyle>(scoped('ventic.panels'), 'frosted')
+  /**
+   * The sidebar and the bars — see `PanelStyle`, and `--panel-*` in assets/css/layers.css.
+   * Clear on a desktop and a phone, where the picture behind is the point. A
+   * television keeps the frost (opaque there, under "Improve performance"): its
+   * labels are read from across a room, over whatever poster is behind them.
+   */
+  const panels = useLocalStorage<PanelStyle>(scoped('ventic.panels'), isTv() ? 'frosted' : 'clear')
   /** How much of the theme's colour a frosted panel keeps, 0.2–1. */
   const panelTint = useLocalStorage(scoped('ventic.panelTint'), 0.78)
   /** Menus, sheets and dialogs frosted like the panels, or solid. Never clear: they sit over text. */

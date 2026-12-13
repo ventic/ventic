@@ -1,26 +1,30 @@
 <!-- Ventic Dark's own background. Vector rather than a photo because it is
      scaled to any screen, weighs nothing on a set-top box, and is read through
-     28-44px of blur anyway — the shapes are the point, not the detail. The
-     colours are the theme's: the logo red, its cool tertiary, and the warm
-     near-black they sit on. Drop a JPEG in beside it and point the preset at
-     that instead if you want a picture. -->
+     28-44px of blur anyway — the shapes are the point, not the detail.
+
+     The light is along the top because that is all that survives: AppBackground
+     tints the picture from half at the top to nearly solid at the bottom, so a
+     glow low on the frame is buried. And the colours are neighbours of the logo
+     red, never its opposite — this used to carry the theme's teal tertiary, and
+     red and teal blurred into each other make brown, which read on screen as a
+     green stain in the corner. Red into plum passes through rose and wine. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
   <defs>
-    <radialGradient id="red" cx="0.18" cy="0.82" r="0.8">
-      <stop offset="0" stop-color="#ff5555" stop-opacity="0.85" />
+    <radialGradient id="red" cx="0.22" cy="0.12" r="0.7">
+      <stop offset="0" stop-color="#ff5555" stop-opacity="0.75" />
       <stop offset="1" stop-color="#ff5555" stop-opacity="0" />
     </radialGradient>
-    <radialGradient id="teal" cx="0.85" cy="0.12" r="0.7">
-      <stop offset="0" stop-color="#5cdcb6" stop-opacity="0.45" />
-      <stop offset="1" stop-color="#5cdcb6" stop-opacity="0" />
+    <radialGradient id="plum" cx="0.88" cy="0.08" r="0.6">
+      <stop offset="0" stop-color="#c2357a" stop-opacity="0.5" />
+      <stop offset="1" stop-color="#c2357a" stop-opacity="0" />
     </radialGradient>
-    <radialGradient id="deep" cx="0.6" cy="0.55" r="0.85">
-      <stop offset="0" stop-color="#a60e1e" stop-opacity="0.35" />
-      <stop offset="1" stop-color="#a60e1e" stop-opacity="0" />
+    <radialGradient id="wine" cx="0.5" cy="0.75" r="0.8">
+      <stop offset="0" stop-color="#5a1030" stop-opacity="0.55" />
+      <stop offset="1" stop-color="#5a1030" stop-opacity="0" />
     </radialGradient>
   </defs>
   <rect width="1920" height="1080" fill="#141011" />
-  <rect width="1920" height="1080" fill="url(#deep)" />
+  <rect width="1920" height="1080" fill="url(#wine)" />
   <rect width="1920" height="1080" fill="url(#red)" />
-  <rect width="1920" height="1080" fill="url(#teal)" />
+  <rect width="1920" height="1080" fill="url(#plum)" />
 </svg>

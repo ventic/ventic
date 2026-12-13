@@ -125,7 +125,10 @@
   /* The phone's bar floats over the page (layouts/default.vue), so content
      scrolls on under it — each scroller gets the bar's height of room at the
      end. A clear bar over a moving page is labels over posters, so "clear"
-     fades the page out under it instead: a gradient, no readback. */
+     fades the page out *above* it and gives the bar itself the ground: the
+     backdrop is all but solid ground that low, so the bar still reads as no
+     bar. The fade used to be inside the bar, which left the icons, near its
+     top, over a card's title. A gradient either way, no readback. */
   .under-nav :is(.overflow-y-auto, .overflow-y-scroll)::after {
     content: '';
     display: block;
@@ -134,7 +137,17 @@
   }
 
   html.clear-panels .bottom-bar {
-    background: linear-gradient(to top, rgb(var(--v-theme-background)) 45%, rgb(var(--v-theme-background) / 0)) !important;
+    background: rgb(var(--v-theme-background)) !important;
+  }
+
+  html.clear-panels .bottom-bar::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    bottom: 100%;
+    height: 28px;
+    background: linear-gradient(to top, rgb(var(--v-theme-background)), rgb(var(--v-theme-background) / 0));
+    pointer-events: none;
   }
 
   /* Light catching the rim of a pane: a bright top edge, a faint outline all
