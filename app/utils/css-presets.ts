@@ -392,6 +392,12 @@ button[aria-pressed='true']:not(.segment > button) {
   color: rgb(var(--v-theme-primary));
 }
 
+/* A profile's colour is a drop of it; a picture is left as it is. */
+.v-avatar:not(:has(img)) {
+  background-image: var(--lg-drop-gloss), var(--lg-gloss);
+  box-shadow: var(--lg-rim-bright);
+}
+
 /* An alert keeps the tint that says what kind it is, and is glass over it. */
 .v-alert {
   border-radius: 20px;
