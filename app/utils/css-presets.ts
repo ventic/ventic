@@ -158,6 +158,19 @@ html.light {
   padding: 6px;
 }
 
+/* A sheet floats clear of the screen's edges, round all the way, and rises
+   without swelling: it already slides. */
+.v-bottom-sheet > .v-bottom-sheet__content.v-overlay__content {
+  width: calc(100% - 16px);
+  margin-bottom: 8px;
+  border-radius: 26px;
+  box-shadow: var(--lg-drop);
+}
+
+.v-bottom-sheet > .v-overlay__content > :is(.v-card, .v-sheet) {
+  animation: none;
+}
+
 /* Where the engine can bend the picture (see the preset's lens list), the
    phone's bar keeps less blur so there is a picture to bend: the posters
    scrolling under it, as under iOS 26's tab bar. */
