@@ -23,6 +23,9 @@ watch(painted, value => {
   // before a stylesheet lands — follows the colour the app is actually painted,
   // so nothing flashes somebody else's white on the way in. See utils/ground.
   rememberGround(theme.current.value.colors.background)
+  // For the CSS box: Vuetify names the theme on its root, and there are 28 of
+  // those, so "is this one light" is otherwise unanswerable from a stylesheet.
+  document.documentElement.classList.toggle('light', !theme.current.value.dark)
 }, { immediate: true })
 
 /**

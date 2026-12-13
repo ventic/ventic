@@ -43,8 +43,11 @@ export const CSS_PRESETS: CssPreset[] = [
     inset 0 0 0 1px rgb(255 255 255 / 0.16),
     inset 0 0 16px rgb(255 255 255 / 0.1),
     0 0 0 0.5px rgb(0 0 0 / 0.1);
+  /* Outer shadows only where nothing clips them: a chip row or a tab strip
+     scrolls, hides its overflow, and cuts a glow off flat at the bottom. Those
+     keep the rim, which is drawn inside. */
   --lg-drop: 0 18px 50px rgb(0 0 0 / 0.3);
-  --lg-drop-sm: 0 4px 14px rgb(0 0 0 / 0.18);
+  --lg-drop-sm: 0 2px 8px rgb(0 0 0 / 0.16);
   /* Light lying across the face of the glass, and the clear glass itself. */
   --lg-sheen: linear-gradient(165deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.04) 42%, rgb(255 255 255 / 0.01) 62%, rgb(255 255 255 / 0.06));
   --lg-fill: color-mix(in srgb, rgb(var(--v-theme-surface)) 26%, transparent);
@@ -62,6 +65,33 @@ export const CSS_PRESETS: CssPreset[] = [
 /* A television's GPU pays for every blur, so the small controls go without. */
 html:is(.tv, .reduce-effects) {
   --lg-blur: none;
+}
+
+/* On a light theme white light barely shows against the glass, so its edge is
+   drawn darker and its shadows lighter, as iOS does by day. */
+html.light {
+  --lg-rim:
+    inset 1.5px 1.5px 0.5px -1px rgb(255 255 255 / 0.9),
+    inset -1.5px -1.5px 0.5px -1px rgb(255 255 255 / 0.6),
+    inset 0 0 0 1px rgb(255 255 255 / 0.35),
+    inset 0 0 14px rgb(255 255 255 / 0.25),
+    0 0 0 0.5px rgb(0 0 0 / 0.12);
+  --lg-rim-bright:
+    inset 2px 2px 1px -1.5px rgb(255 255 255 / 1),
+    inset -2px -2px 1px -1.5px rgb(255 255 255 / 0.7),
+    inset 0 0 0 1px rgb(255 255 255 / 0.5),
+    inset 0 0 16px rgb(255 255 255 / 0.35),
+    0 0 0 0.5px rgb(0 0 0 / 0.14);
+  --lg-drop: 0 18px 50px rgb(0 0 0 / 0.14);
+  --lg-drop-sm: 0 2px 8px rgb(0 0 0 / 0.1);
+  --lg-sheen: linear-gradient(165deg, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.18) 42%, rgb(255 255 255 / 0.08) 62%, rgb(255 255 255 / 0.25));
+  --lg-fill: color-mix(in srgb, rgb(var(--v-theme-surface)) 40%, transparent);
+}
+
+/* Material's ink ripple is the one press effect that isn't glass: the glass
+   gives a little instead, and catches more light while it is held. */
+.v-ripple__container {
+  display: none !important;
 }
 
 /* --- Panes: the sidebar, the bars, menus and dialogs --- */
@@ -124,6 +154,11 @@ html:is(.tv, .reduce-effects) {
   transform: scale(0.94);
 }
 
+.v-btn:active:not(.v-btn--disabled, .v-btn--readonly) > .v-btn__overlay {
+  opacity: 0.14;
+  background: radial-gradient(circle at 50% 30%, #fff, transparent 75%);
+}
+
 /* Filled: tinted glass, its colour lit from above. */
 .v-btn:is(.v-btn--variant-elevated, .v-btn--variant-flat):not(.v-btn--disabled) {
   background-image: var(--lg-gloss);
@@ -131,7 +166,7 @@ html:is(.tv, .reduce-effects) {
 }
 
 .v-btn.bg-primary:is(.v-btn--variant-elevated, .v-btn--variant-flat):not(.v-btn--disabled) {
-  box-shadow: var(--lg-rim-bright), 0 6px 22px color-mix(in srgb, rgb(var(--v-theme-primary)) 40%, transparent);
+  box-shadow: var(--lg-rim-bright), 0 4px 14px color-mix(in srgb, rgb(var(--v-theme-primary)) 38%, transparent);
 }
 
 /* Tonal and outlined: clear glass, still tinted by their own colour. */
@@ -176,7 +211,7 @@ html:is(.tv, .reduce-effects) {
 button[aria-pressed='true'] {
   background-color: var(--lg-drop-fill);
   background-image: var(--lg-drop-gloss);
-  box-shadow: var(--lg-rim-bright), var(--lg-drop-sm);
+  box-shadow: var(--lg-rim-bright);
 }
 
 .v-btn-toggle > .v-btn--active > .v-btn__overlay {
@@ -193,7 +228,7 @@ button[aria-pressed='true'] {
 .v-list-item--active:not(.v-list-item--disabled) {
   background-color: var(--lg-drop-fill);
   background-image: var(--lg-drop-gloss);
-  box-shadow: var(--lg-rim-bright), var(--lg-drop-sm);
+  box-shadow: var(--lg-rim-bright);
 }
 
 .v-list-item--active > .v-list-item__overlay {
@@ -208,7 +243,7 @@ button[aria-pressed='true'] {
 
 .v-chip.bg-primary {
   background-image: var(--lg-gloss);
-  box-shadow: var(--lg-rim-bright), 0 4px 14px color-mix(in srgb, rgb(var(--v-theme-primary)) 30%, transparent);
+  box-shadow: var(--lg-rim-bright);
 }
 
 /* --- Fields: a well of glass, rimmed in the accent while typing --- */
