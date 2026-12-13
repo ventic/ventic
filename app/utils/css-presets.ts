@@ -266,14 +266,87 @@ button[aria-pressed='true'] {
   display: none;
 }
 
-/* --- Switches and sliders: a glass groove, a glossy white thumb --- */
-.v-switch__track {
-  border-color: transparent;
-  background-image: linear-gradient(180deg, rgb(0 0 0 / 0.16), rgb(255 255 255 / 0.06));
-  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.3), inset 0 0 0 1px rgb(255 255 255 / 0.1);
+/* --- Switches: iOS 26's. A wider groove, a white capsule that springs across,
+   and while it is held the capsule swells into a clear lens over the track --- */
+.v-switch--inset .v-switch__track {
+  min-width: 58px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  opacity: 1;
+  background-color: color-mix(in srgb, rgb(var(--v-theme-on-surface)) 16%, transparent);
+  background-image: linear-gradient(180deg, rgb(0 0 0 / 0.14), rgb(255 255 255 / 0.04));
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.28), inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  transition: background-color 0.3s ease, box-shadow 0.3s ease;
 }
 
-.v-switch__thumb,
+.v-switch--inset .v-selection-control--dirty .v-switch__track {
+  background-color: rgb(var(--v-theme-primary));
+  background-image: var(--lg-gloss);
+  box-shadow: var(--lg-rim-bright);
+}
+
+/* The thumb's colour is an inline style Vuetify writes, so it takes the one
+   thing that outranks one. */
+.v-switch--inset .v-switch__thumb {
+  width: 36px;
+  height: 26px;
+  border-radius: 999px;
+  background-color: #fff !important;
+  background-image: linear-gradient(180deg, #fff, #ececf2);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.28), 0 0 0 0.5px rgb(0 0 0 / 0.08);
+  transform: none;
+  transition: transform 0.4s var(--lg-spring), background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.v-switch--inset .v-switch__thumb .v-icon {
+  color: rgb(var(--v-theme-primary));
+}
+
+/* The thumb's travel: 2px in from either end of a 58px groove. Vuetify sets it
+   per state and per direction, so all four are said again here. */
+.v-switch--inset .v-selection-control__input {
+  transform: translateX(-9px);
+  transition: transform 0.5s var(--lg-spring);
+}
+
+.v-switch--inset .v-selection-control--dirty .v-selection-control__input {
+  transform: translateX(9px);
+}
+
+:is(.v-locale--is-rtl.v-switch--inset, .v-locale--is-rtl .v-switch--inset) .v-selection-control__input {
+  transform: translateX(9px);
+}
+
+:is(.v-locale--is-rtl.v-switch--inset, .v-locale--is-rtl .v-switch--inset) .v-selection-control--dirty .v-selection-control__input {
+  transform: translateX(-9px);
+}
+
+.v-switch--inset .v-selection-control__input::before {
+  display: none;
+}
+
+.v-switch--inset .v-selection-control__input:active .v-switch__thumb {
+  transform: scale(1.32, 1.2);
+  background-color: rgb(255 255 255 / 0.12) !important;
+  background-image: var(--lg-drop-gloss);
+  box-shadow: var(--lg-rim-bright), 0 4px 14px rgb(0 0 0 / 0.22);
+  backdrop-filter: blur(1px) saturate(170%) var(--lens,);
+}
+
+.v-switch--inset .v-selection-control--focus-visible .v-switch__track {
+  box-shadow: var(--lg-rim), 0 0 0 3px color-mix(in srgb, rgb(var(--v-theme-primary)) 55%, transparent);
+}
+
+.v-switch--inset .v-selection-control--disabled .v-switch__track {
+  opacity: 0.4;
+}
+
+.v-switch--inset .v-selection-control--disabled .v-switch__thumb {
+  box-shadow: none;
+}
+
+/* --- Sliders: a glossy white thumb --- */
 .v-slider-thumb__surface {
   background: linear-gradient(180deg, #fff, #e6e6ee);
   color: rgb(var(--v-theme-primary));
