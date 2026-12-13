@@ -277,6 +277,15 @@
     line-height: 1.35;
   }
 
+  /* MD3's navigation item: the icon 16px into its pill and the name 12px
+     after it. Vuetify's nav list has 8 and 32, which suit a rounded
+     rectangle — in a full pill they put the icon on the curve and the name a
+     long way off. */
+  .v-navigation-drawer .v-list--nav .v-list-item {
+    --v-list-prepend-gap: 12px;
+    padding-inline: 16px 24px;
+  }
+
   /* The sidebars' items, for the same reason in other languages: Settings'
      sidebar is 228px, and "Use your phone" is "Воспользуйтесь телефоном" in
      Russian. Two lines before an ellipsis rather than one. */

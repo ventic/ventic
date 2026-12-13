@@ -31,22 +31,62 @@ const library = computed(() => [
   ...LIBRARY_LISTS.map(l => ({ title: l.title(), icon: l.icon, to: localePath(`/${l.value}`) })),
   { title: $t('Calendar'), icon: mdiCalendarMonthOutline, to: localePath('/calendar') },
 ])
+
+// As wide as the longest name in this language and no wider. A fixed 236 left
+// "Home" in English most of a pane of nothing, and is still too narrow for
+// Armenian's "Ուղիղ հեռուստատեսություն". Measured from the font rather than
+// from the titles' boxes: the list mounts mid-animation when the rail opens,
+// and a box then is however wide the drawer happened to be.
+const list = useTemplateRef<ComponentPublicInstance>('list')
+const width = ref(236)
+const fitted = ref(false)
+function fit() {
+  const el = list.value?.$el as HTMLElement | undefined
+  const titles = [...el?.querySelectorAll<HTMLElement>('.v-list-item-title') ?? []]
+  const item = titles[0]?.closest('.v-list-item')
+  if (!el || !item)
+    return
+  const px = (e: Element, ...props: ('paddingLeft' | 'paddingRight' | 'marginLeft')[]) => {
+    const s = getComputedStyle(e)
+    return props.reduce((sum, p) => sum + Number.parseFloat(s[p]), 0)
+  }
+  const font = getComputedStyle(titles[0]!)
+  const ctx = document.createElement('canvas').getContext('2d')!
+  ctx.font = `${font.fontWeight} ${font.fontSize} ${font.fontFamily}`
+  const text = Math.max(...titles.map(t => ctx.measureText(t.textContent ?? '').width))
+  // The glass preset floats the drawer 12px in, which is its margin.
+  const chrome = px(el.closest('.v-navigation-drawer')!, 'marginLeft')
+    + [el.parentElement!, el, item].reduce((sum, e) => sum + px(e, 'paddingLeft', 'paddingRight'), 0)
+    + item.querySelector<HTMLElement>('.v-list-item__prepend')!.offsetWidth
+  width.value = Math.min(320, Math.max(180, Math.ceil(text + chrome)))
+}
+watch([links, library, () => ui.rail], () => nextTick(fit))
+onMounted(() => {
+  fit()
+  // The first fit is the drawer's starting width, not a change to animate to.
+  requestAnimationFrame(() => fitted.value = true)
+  document.fonts.ready.then(fit)
+})
 </script>
 
 <template>
-  <!-- 80px collapsed: MD3's navigation rail, which names every stop under its
-       icon. A bare column of icons leaned on tooltips to say which page was
-       which, and a television hides every tooltip (layers.css) — so on the set
-       the collapsed sidebar was eight unlabelled pictures. -->
+  <!-- 96px collapsed: M3 Expressive's navigation rail, which names every stop
+       under its icon. A bare column of icons leaned on tooltips to say which
+       page was which, and a television hides every tooltip (layers.css) — so on
+       the set the collapsed sidebar was eight unlabelled pictures.
+       --drawer-width is for the glass preset, which floats the open drawer 12px
+       in and so has to know how wide it is. -->
   <v-navigation-drawer
     data-dpad-zone="current"
     :rail="ui.rail"
-    :rail-width="80"
-    :width="236"
+    :rail-width="96"
+    :width="width"
     permanent
     class="panel border-none"
+    :style="{ '--drawer-width': `${width}px`, ...fitted ? {} : { transition: 'none' } }"
   >
-    <nuxt-link :to="localePath('/')" class="flex items-center gap-3 py-5" :class="ui.rail ? 'justify-center' : 'px-4'">
+    <!-- The mark sits over the icons below it, in either shape. -->
+    <nuxt-link :to="localePath('/')" class="flex items-center gap-3 py-5" :class="ui.rail ? 'justify-center ps-6' : 'ps-[23px] pe-4'">
       <img src="/logo.svg" alt="Ventic" class="size-26px shrink-0">
       <span v-if="!ui.rail" class="text-title-large whitespace-nowrap font-bold">Ventic</span>
     </nuxt-link>
@@ -54,8 +94,11 @@ const library = computed(() => [
     <!-- The rail. Plain links rather than list items: a list item's title is
          one line beside its icon, and this is a label under one. The pill is
          MD3's active indicator, and hover and focus both light it, because a
-         remote never hovers. -->
-    <nav v-if="ui.rail" class="flex flex-col items-center gap-1 px-1.5">
+         remote never hovers. The rail is no surface (layers.css), so the eye
+         measures the column against the window on one side and the page on
+         the other: 24px in is what puts it in the middle of the two, as
+         clear-panels does for the open drawer. -->
+    <nav v-if="ui.rail" class="flex flex-col items-center gap-1 ps-6">
       <template v-for="(group, i) in [links, library]" :key="i">
         <v-divider v-if="i" class="my-2 w-8 flex-none opacity-40" />
         <nuxt-link v-for="link in group" :key="link.to" v-slot="{ href, navigate, isActive }" :to="link.to" custom>
@@ -80,7 +123,7 @@ const library = computed(() => [
       </template>
     </nav>
 
-    <v-list v-else nav density="comfortable" class="px-2">
+    <v-list v-else ref="list" nav density="comfortable" class="px-2">
       <v-list-item
         v-for="link in links"
         :key="link.to"

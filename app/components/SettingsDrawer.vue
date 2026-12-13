@@ -14,7 +14,7 @@ import { mdiArrowLeft } from '@mdi/js'
     data-dpad-zone="current"
     class="panel border-none"
   >
-    <nuxt-link :to="localePath('/')" class="flex items-center gap-3 px-4 py-5">
+    <nuxt-link :to="localePath('/')" class="flex items-center gap-3 py-5 ps-[25px] pe-4">
       <v-icon :icon="mdiArrowLeft" size="22" />
       <span class="text-title-medium whitespace-nowrap">{{ $t('Settings') }}</span>
     </nuxt-link>

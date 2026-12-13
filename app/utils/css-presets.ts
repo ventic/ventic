@@ -195,7 +195,7 @@ html.lens:not(.reduce-effects) .bottom-bar {
 
 .v-navigation-drawer.panel:not(.v-navigation-drawer--rail) {
   margin: 12px;
-  width: 224px !important;
+  width: calc(var(--drawer-width, 236px) - 12px) !important;
   height: calc(100% - 24px) !important;
   border-radius: 28px;
 }
