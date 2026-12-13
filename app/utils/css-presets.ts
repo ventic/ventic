@@ -171,9 +171,7 @@ html.light {
   animation: none;
 }
 
-/* Where the engine can bend the picture (see the preset's lens list), the
-   phone's bar keeps less blur so there is a picture to bend: the posters
-   scrolling under it, as under iOS 26's tab bar. */
+/* A menu bends what is behind it where the engine can (the lens list). */
 html:not(.reduce-effects) .v-menu > .v-overlay__content > :is(.v-card, .v-list, .v-sheet) {
   backdrop-filter: var(--menu-filter) var(--lens,);
 }
@@ -182,6 +180,9 @@ html:not(.reduce-effects) .bottom-bar {
   backdrop-filter: blur(14px) saturate(200%) brightness(1.06);
 }
 
+/* Where the engine can bend the picture, the phone's bar keeps less blur so
+   there is a picture to bend: the posters scrolling under it, as under iOS
+   26's tab bar. */
 html.lens:not(.reduce-effects) .bottom-bar {
   backdrop-filter: blur(5px) saturate(200%) brightness(1.06) var(--lens,);
 }
