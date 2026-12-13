@@ -77,6 +77,7 @@ export const CSS_PRESETS: CssPreset[] = [
   --lg-gloss: linear-gradient(180deg, rgb(255 255 255 / 0.32), rgb(255 255 255 / 0) 58%);
   --lg-blur: blur(12px) saturate(190%);
   --lg-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --lg-motion: 1;
 }
 
 /* Where the engine can bend the picture behind the glass (html.lens), the
@@ -89,6 +90,21 @@ html.lens {
 /* A television's GPU pays for every blur, so the small controls go without. */
 html:is(.tv, .reduce-effects) {
   --lg-blur: none;
+}
+
+/* Every landing and swell is timed by --lg-motion, so one switch stills them
+   all. The app's own switch stops transitions but not animations, which it
+   leaves alone for the sake of its spinners. Asked for less motion, the
+   springs stop overshooting too. */
+html.reduce-effects {
+  --lg-motion: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --lg-motion: 0;
+    --lg-spring: ease;
+  }
 }
 
 /* On a light theme white light barely shows against the glass, so its edge is
@@ -127,7 +143,7 @@ html.light {
 
 .v-overlay__content > :is(.v-card, .v-list, .v-sheet) {
   border-radius: 26px !important;
-  animation: lg-in 420ms var(--lg-spring);
+  animation: lg-in calc(420ms * var(--lg-motion)) var(--lg-spring);
 }
 
 @keyframes lg-in {
@@ -199,7 +215,7 @@ html.lens:not(.reduce-effects) .bottom-bar {
   background: var(--lg-drop-gloss), var(--lg-drop-fill);
   box-shadow: var(--lg-rim-bright);
   font-weight: 600;
-  animation: lg-pop 420ms var(--lg-spring);
+  animation: lg-pop calc(420ms * var(--lg-motion)) var(--lg-spring);
 }
 
 .v-tooltip > .v-overlay__content,
@@ -310,13 +326,13 @@ button[aria-pressed='true']:not(.segment > button) {
    two stack instead of fighting. Only inside a group being used, so nothing
    jiggles as a page opens. */
 .v-tabs--inset:focus-within .v-tab--selected .v-tab__slider {
-  animation: lg-land 560ms ease-out;
+  animation: lg-land calc(560ms * var(--lg-motion)) ease-out;
 }
 
 .v-btn-toggle:focus-within > .v-btn--active,
 .v-chip-group:focus-within .v-chip.bg-primary,
 .v-list:focus-within > .v-list-item--active {
-  animation: lg-pop 480ms var(--lg-spring);
+  animation: lg-pop calc(480ms * var(--lg-motion)) var(--lg-spring);
 }
 
 @keyframes lg-land {
