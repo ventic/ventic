@@ -392,6 +392,13 @@ button[aria-pressed='true']:not(.segment > button) {
   color: rgb(var(--v-theme-primary));
 }
 
+/* An alert keeps the tint that says what kind it is, and is glass over it. */
+.v-alert {
+  border-radius: 20px;
+  background-image: var(--lg-sheen);
+  box-shadow: var(--lg-rim);
+}
+
 .v-expansion-panel {
   background: var(--lg-sheen), var(--lg-fill);
   box-shadow: var(--lg-rim);
