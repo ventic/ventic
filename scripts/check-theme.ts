@@ -221,6 +221,11 @@ for (const preset of CSS_PRESETS) {
   assert.equal(withPreset(on, preset, false), 'a { color: red }', 'taking a preset out leaves exactly what was there')
   assert.equal(withPreset(withPreset('', preset, true), preset, false), '')
 
+  // The two variables the app sets only on what a preset names: CSS reading
+  // one the preset never asks for is glass that silently never bends or lights.
+  assert.equal(preset.css.includes('var(--lens'), !!preset.lens, `preset ${preset.id}: --lens in its CSS and a lens selector go together`)
+  assert.equal(preset.css.includes('var(--glint-'), !!preset.glint, `preset ${preset.id}: --glint-x/y in its CSS and a glint selector go together`)
+
   // A block written by an older build reads as this one's; an edited one, or
   // one from before the marker carried a hash, is somebody's and stays.
   const stale = withPreset('a { color: red }', { ...preset, css: 'a { color: blue }' }, true)
