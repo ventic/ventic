@@ -459,6 +459,11 @@ button[aria-pressed='true']:not(.segment > button) {
   box-shadow: var(--lg-rim-bright), 0 0 0 2px color-mix(in srgb, rgb(var(--v-theme-primary)) 45%, transparent), var(--lg-drop-sm);
 }
 
+/* A dropdown's arrow flips over with the same spring as everything else. */
+.v-select__menu-icon {
+  transition: transform 0.45s var(--lg-spring);
+}
+
 /* An outlined field keeps its outline (the label sits in a gap cut in it) and
    gains the glass under it. The corner lives on the outline's first piece,
    which has to be wider than the radius or the curve is clipped flat. */
