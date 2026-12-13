@@ -376,6 +376,22 @@ button[aria-pressed='true']:not(.segment > button) {
   box-shadow: var(--lg-rim-bright), 0 0 0 2px color-mix(in srgb, rgb(var(--v-theme-primary)) 45%, transparent), var(--lg-drop-sm);
 }
 
+/* An outlined field keeps its outline (the label sits in a gap cut in it) and
+   gains the glass under it. The corner lives on the outline's first piece,
+   which has to be wider than the radius or the curve is clipped flat. */
+.v-field--variant-outlined {
+  border-radius: 14px;
+  background: var(--lg-sheen), color-mix(in srgb, rgb(var(--v-theme-surface)) 18%, transparent);
+}
+
+.v-field--variant-outlined .v-field__outline__start {
+  flex-basis: 16px;
+}
+
+.v-field--variant-outlined.v-field--focused .v-field__outline {
+  color: rgb(var(--v-theme-primary));
+}
+
 .v-expansion-panel {
   background: var(--lg-sheen), var(--lg-fill);
   box-shadow: var(--lg-rim);
