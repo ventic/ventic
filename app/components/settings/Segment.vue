@@ -78,7 +78,7 @@ useResizeObserver(root, place)
         model === option.value
           // Its own fill only until the pill has been measured, one frame.
           ? ['text-on-primary font-medium', edges ? 'bg-transparent' : 'bg-primary']
-          : 'bg-transparent text-on-surface hover:bg-surface-container-high focus-visible:bg-surface-container-high',
+          : 'bg-transparent text-on-surface hover:bg-on-surface/8 focus-visible:bg-on-surface/8',
       ]"
       :aria-pressed="model === option.value"
       @click="model = option.value"

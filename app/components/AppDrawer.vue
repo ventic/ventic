@@ -88,7 +88,7 @@ const library = computed(() => [
         :prepend-icon="link.icon"
         :title="link.title"
         color="primary"
-        rounded="lg"
+        rounded="full"
       />
 
       <v-divider class="mx-2 my-3 opacity-40" />
@@ -100,7 +100,7 @@ const library = computed(() => [
         :prepend-icon="link.icon"
         :title="link.title"
         color="primary"
-        rounded="lg"
+        rounded="full"
       />
     </v-list>
   </v-navigation-drawer>

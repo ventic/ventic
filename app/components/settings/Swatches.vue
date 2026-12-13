@@ -7,13 +7,14 @@ import { mdiPaletteSwatch } from '@mdi/js'
  * The swatches are the whole control on a TV — a colour canvas can't be driven
  * by a d-pad — so the presets have to be enough on their own.
  */
+// An empty colour is the theme's own, drawn as secondary-container.
 const props = defineProps<{ colours: string[] }>()
 
 const model = defineModel<string>({ required: true })
 
 const open = ref(false)
 /** The picker fires per pixel dragged, and each value repaints something. */
-const custom = ref(model.value || props.colours[0]!)
+const custom = ref(model.value || props.colours.find(Boolean)!)
 </script>
 
 <template>
@@ -24,8 +25,8 @@ const custom = ref(model.value || props.colours[0]!)
       type="button"
       class="size-9 rounded-full border-2 transition-transform duration-120 hover:scale-110 focus-visible:scale-110"
       :class="model.toLowerCase() === colour.toLowerCase() ? 'border-on-surface' : 'border-outline-variant'"
-      :style="{ backgroundColor: colour }"
-      :aria-label="colour"
+      :style="{ backgroundColor: colour || 'rgb(var(--v-theme-secondary-container))' }"
+      :aria-label="colour || $t('Theme')"
       :aria-pressed="model.toLowerCase() === colour.toLowerCase()"
       @click="model = colour"
     />

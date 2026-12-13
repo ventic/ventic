@@ -42,7 +42,7 @@ export const CSS_PRESETS: CssPreset[] = [
       '.v-menu > .v-overlay__content > :is(.v-card, .v-list, .v-sheet)',
       '.bottom-bar',
     ].join(', '),
-    glint: '.v-btn, .v-chip, .v-list-item',
+    glint: '.v-btn, .v-chip, .v-list-item, button[aria-pressed]',
     css: `/* Liquid glass, after iOS 26 and GlassKit's CSS-only take on it (MIT):
    clear panes that lift the colour behind them, light caught on every rim,
    capsules for controls, and a clear drop of glass over whatever is chosen. */
@@ -386,6 +386,16 @@ button[aria-pressed='true']:not(.segment > button) {
   font-weight: 600;
 }
 
+/* A choice under the pointer is a faint drop of its own, lit where the
+   pointer is, rather than the flat grey a plain theme marks it with. */
+button[aria-pressed='false']:is(:hover, :focus-visible) {
+  background:
+    radial-gradient(circle 56px at var(--glint-x, 50%) var(--glint-y, 0%), rgb(255 255 255 / 0.14), transparent),
+    var(--lg-sheen),
+    var(--lg-fill);
+  box-shadow: var(--lg-rim);
+}
+
 /* Hand-made tab rows (the player's subtitle panel), found by their roles.
    Only the inside is touched: the player's panel is a hole cut in the video
    window, where a shadow or a see-through fill would be sliced off. */
@@ -448,6 +458,13 @@ button[aria-pressed='true']:not(.segment > button) {
 
 .v-list-item--active > .v-list-item__overlay {
   opacity: 0;
+}
+
+/* In a sidebar or a menu the row under the pointer gets the drop's rim, so
+   the light it catches has a pill to sit in instead of floating loose. */
+.v-list--nav .v-list-item:not(.v-list-item--active, .v-list-item--disabled):hover {
+  background-image: var(--lg-sheen);
+  box-shadow: var(--lg-rim);
 }
 
 /* --- Chips: clear, and tinted glass when chosen --- */

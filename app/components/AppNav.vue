@@ -94,7 +94,7 @@ const PILL = 'grid h-8 w-full max-w-16 place-items-center rounded-full transitio
     <v-card rounded="t-xl" class="pb-[var(--safe-bottom)]">
       <v-list nav class="px-2 py-2">
         <!-- Whose profile this is, and the way to someone else's. -->
-        <v-list-item :to="localePath('/profiles')" :title="profileName(profiles.current)" :subtitle="$t('Switch profile')" rounded="lg">
+        <v-list-item :to="localePath('/profiles')" :title="profileName(profiles.current)" :subtitle="$t('Switch profile')" rounded="full">
           <template #prepend>
             <profile-avatar :profile="profiles.current" :size="40" />
           </template>
@@ -106,7 +106,7 @@ const PILL = 'grid h-8 w-full max-w-16 place-items-center rounded-full transitio
           :prepend-icon="item.icon"
           :title="item.title"
           color="primary"
-          rounded="lg"
+          rounded="full"
         >
           <template v-if="item.badge" #append>
             <v-chip size="x-small" color="primary" :text="String(item.badge)" />

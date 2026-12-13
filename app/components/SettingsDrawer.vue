@@ -31,7 +31,7 @@ import { mdiArrowLeft } from '@mdi/js'
         :prepend-icon="item.icon"
         :title="item.title()"
         color="primary"
-        rounded="lg"
+        rounded="full"
       />
     </v-list>
   </v-navigation-drawer>

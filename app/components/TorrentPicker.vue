@@ -153,7 +153,7 @@ function playLink(t: Release) {
 }
 
 /** The rows' icon buttons and chips — plain, for the reason the rows are. */
-const ACT = 'grid size-10 shrink-0 place-items-center border-0 rounded-full bg-transparent text-on-surface opacity-75 transition-colors hover:bg-surface-container-high hover:opacity-100 focus-visible:bg-surface-container-high focus-visible:opacity-100 disabled:pointer-events-none disabled:opacity-30'
+const ACT = 'grid size-10 shrink-0 place-items-center border-0 rounded-full bg-transparent text-on-surface opacity-75 transition-colors hover:bg-on-surface/8 hover:opacity-100 focus-visible:bg-on-surface/8 focus-visible:opacity-100 disabled:pointer-events-none disabled:opacity-30'
 const CHIP = 'shrink-0 rounded-full px-2 text-[0.625rem] font-medium leading-5'
 
 async function download(t: Release) {

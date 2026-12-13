@@ -35,7 +35,7 @@ const offset = computed(() => Math.round(props.size * (1 - Math.SQRT1_2) / 2 + b
     <template #badge>
       <v-icon :icon="mdiShieldAccount" :size="Math.round(badge * 0.66)" />
     </template>
-    <v-avatar :color="profile.colour" :size="size" class="font-bold text-white" :style="{ fontSize: `${Math.round(size * 0.44)}px` }" aria-hidden="true">
+    <v-avatar :color="profile.colour || 'secondary-container'" :size="size" class="font-bold" :class="profile.colour && 'text-white'" :style="{ fontSize: `${Math.round(size * 0.44)}px` }" aria-hidden="true">
       {{ initial }}
     </v-avatar>
   </v-badge>

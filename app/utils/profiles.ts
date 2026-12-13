@@ -55,6 +55,7 @@ export interface Profile {
   id: string
   /** Empty only for the default profile, which then reads as "Default". */
   name: string
+  /** Empty is the theme's own (secondary-container), which is what the default profile starts with. */
   colour: string
   /**
    * Last changed, ms. Sync merges the registry entry by entry on this, as it
@@ -69,8 +70,12 @@ export interface Profile {
   nsfw?: boolean
 }
 
-/** Bright enough to carry a white initial across a room. */
-export const COLOURS = ['#1e88e5', '#e53935', '#8e24aa', '#00897b', '#f4511e', '#3949ab', '#43a047', '#6d4c41']
+/**
+ * Bright enough to carry a white initial across a room. The first, empty, is
+ * the theme's: a muted tone of it that sits with the rest of the screen,
+ * where a fixed blue was the loudest thing in the bar under every theme.
+ */
+export const COLOURS = ['', '#1e88e5', '#e53935', '#8e24aa', '#00897b', '#f4511e', '#3949ab', '#43a047', '#6d4c41']
 
 export function profileName(p: Pick<Profile, 'name'>) {
   return p.name || $t('Default')
@@ -85,7 +90,7 @@ export function listProfiles(stored: Record<string, Profile>): Profile[] {
   const others = Object.values(stored)
     .filter(p => p.id !== DEFAULT_PROFILE && !p.gone)
     .sort((a, b) => a.name.localeCompare(b.name))
-  return [stored[DEFAULT_PROFILE] ?? { id: DEFAULT_PROFILE, name: '', colour: COLOURS[0]!, at: 0 }, ...others]
+  return [stored[DEFAULT_PROFILE] ?? { id: DEFAULT_PROFILE, name: '', colour: '', at: 0 }, ...others]
 }
 
 // --- What a child may watch ----------------------------------------------------
