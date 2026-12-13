@@ -8,6 +8,7 @@ import { LIBRARY_LISTS } from '~/stores/ui'
  * so there is no overlay here and nothing to open or close.
  */
 const ui = useUiStore()
+const settings = useSettingsStore()
 const profiles = useProfilesStore()
 
 // The browse feeds. Computed rather than a plain array because the labels are
@@ -38,8 +39,13 @@ const library = computed(() => [
 // from the titles' boxes: the list mounts mid-animation when the rail opens,
 // and a box then is however wide the drawer happened to be.
 const list = useTemplateRef<ComponentPublicInstance>('list')
-const width = ref(236)
+const needed = ref(0)
 const fitted = ref(false)
+// Never narrower than a share of the window, though: 180px is a sidebar
+// beside 1280px of page and a strip beside 2000px of posters.
+const { width: screen } = useDisplay()
+const floor = computed(() => Math.min(256, Math.max(180, Math.round(screen.value * 0.11))))
+const width = computed(() => Math.min(320, Math.max(floor.value, needed.value)))
 function fit() {
   const el = list.value?.$el as HTMLElement | undefined
   const titles = [...el?.querySelectorAll<HTMLElement>('.v-list-item-title') ?? []]
@@ -58,9 +64,9 @@ function fit() {
   const chrome = px(el.closest('.v-navigation-drawer')!, 'marginLeft')
     + [el.parentElement!, el, item].reduce((sum, e) => sum + px(e, 'paddingLeft', 'paddingRight'), 0)
     + item.querySelector<HTMLElement>('.v-list-item__prepend')!.offsetWidth
-  width.value = Math.min(320, Math.max(180, Math.ceil(text + chrome)))
+  needed.value = Math.ceil(text + chrome)
 }
-watch([links, library, () => ui.rail], () => nextTick(fit))
+watch([links, library, () => ui.rail, () => ui.panels, () => settings.customCss], () => nextTick(fit))
 onMounted(() => {
   fit()
   // The first fit is the drawer's starting width, not a change to animate to.
