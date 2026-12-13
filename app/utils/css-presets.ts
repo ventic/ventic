@@ -19,6 +19,11 @@ export interface CssPreset {
    * its backdrop-filter. Elsewhere the variable is never set.
    */
   lens?: string
+  /**
+   * What catches the light where the mouse is (plugins/glint.client.ts): each
+   * match gets `--glint-x` and `--glint-y` while the pointer is over it.
+   */
+  glint?: string
 }
 
 export const CSS_PRESETS: CssPreset[] = [
@@ -37,6 +42,7 @@ export const CSS_PRESETS: CssPreset[] = [
       '.v-menu > .v-overlay__content > :is(.v-card, .v-list, .v-sheet)',
       '.bottom-bar',
     ].join(', '),
+    glint: '.v-btn, .v-chip, .v-list-item',
     css: `/* Liquid glass, after iOS 26 and GlassKit's CSS-only take on it (MIT):
    clear panes that lift the colour behind them, light caught on every rim,
    capsules for controls, and a clear drop of glass over whatever is chosen. */
@@ -309,11 +315,14 @@ html.lens:not(.reduce-effects) .bottom-bar {
   backdrop-filter: var(--lg-blur) var(--lens,);
 }
 
-/* Under the pointer the glass catches more light, rather than Material's
-   wash of the text colour. */
-.v-btn:is(.v-btn--variant-tonal, .v-btn--variant-outlined, .v-btn--variant-elevated, .v-btn--variant-flat):hover:not(.v-btn--disabled) > .v-btn__overlay {
-  opacity: 0.1;
-  background: linear-gradient(180deg, #fff, transparent 80%);
+/* Under the pointer the glass catches the light where the pointer is
+   (--glint-x/y, set by the app while a mouse is over it), rather than
+   Material's wash of the text colour. A finger lights it from the top. */
+.v-btn:is(.v-btn--variant-tonal, .v-btn--variant-outlined, .v-btn--variant-elevated, .v-btn--variant-flat):hover:not(.v-btn--disabled) > .v-btn__overlay,
+.v-chip:hover > .v-chip__overlay,
+.v-list-item:hover > .v-list-item__overlay {
+  opacity: 0.2;
+  background: radial-gradient(circle 64px at var(--glint-x, 50%) var(--glint-y, 0%), #fff, transparent);
 }
 
 /* Icons: a bubble of glass under the pointer or the remote, and always on the
