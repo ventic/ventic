@@ -21,7 +21,7 @@ export interface CssPreset {
   lens?: string
   /**
    * What catches the light where the mouse is (plugins/glint.client.ts): each
-   * match gets `--glint-x` and `--glint-y` while the pointer is over it.
+   * match gets `--glint-x` and `--glint-y`, where the mouse last was over it.
    */
   glint?: string
 }
@@ -316,13 +316,26 @@ html.lens:not(.reduce-effects) .bottom-bar {
 }
 
 /* Under the pointer the glass catches the light where the pointer is
-   (--glint-x/y, set by the app while a mouse is over it), rather than
+   (--glint-x/y, which the app sets from the mouse), rather than
    Material's wash of the text colour. A finger lights it from the top. */
+.v-btn:is(.v-btn--variant-tonal, .v-btn--variant-outlined, .v-btn--variant-elevated, .v-btn--variant-flat):hover:not(.v-btn--disabled) > .v-btn__overlay,
+.v-chip:hover > .v-chip__overlay,
+.v-list-item:hover > .v-list-item__overlay,
+/* …and keeps it at rest, so leaving fades the light out. Vuetify fades only
+   the overlay's opacity, so a fill that switched back the instant the pointer
+   left showed its own instead (the text colour, white on a dark theme) for
+   the length of the fade. Not where the overlay is lit for something else. */
+.v-btn:is(.v-btn--variant-tonal, .v-btn--variant-outlined, .v-btn--variant-elevated, .v-btn--variant-flat):not(.v-btn--active, :focus-visible, [aria-expanded='true']) > .v-btn__overlay,
+.v-btn-toggle > .v-btn--active:not(:focus-visible) > .v-btn__overlay,
+.v-chip:not(.v-chip--active, :focus-visible, [aria-expanded='true']) > .v-chip__overlay,
+.v-list-item:not(:focus-visible, [aria-expanded='true']) > .v-list-item__overlay {
+  background: radial-gradient(circle 64px at var(--glint-x, 50%) var(--glint-y, 0%), #fff, transparent);
+}
+
 .v-btn:is(.v-btn--variant-tonal, .v-btn--variant-outlined, .v-btn--variant-elevated, .v-btn--variant-flat):hover:not(.v-btn--disabled) > .v-btn__overlay,
 .v-chip:hover > .v-chip__overlay,
 .v-list-item:hover > .v-list-item__overlay {
   opacity: 0.2;
-  background: radial-gradient(circle 64px at var(--glint-x, 50%) var(--glint-y, 0%), #fff, transparent);
 }
 
 /* Icons: a bubble of glass under the pointer or the remote, and always on the
