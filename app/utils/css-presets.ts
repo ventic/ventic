@@ -163,6 +163,17 @@ html.lens:not(.reduce-effects) .bottom-bar {
   border-radius: 28px;
 }
 
+/* Transparent panels move a bare sidebar's column toward the page, which has
+   no edge of its own to be inset from. This one floats as a pane again, so it
+   is inset from its own rim, the same 8px either side. */
+.v-navigation-drawer.panel:not(.v-navigation-drawer--rail) .v-navigation-drawer__content {
+  padding-inline-start: 0;
+}
+
+.v-navigation-drawer.panel:not(.v-navigation-drawer--rail) .v-list {
+  padding-inline-end: 8px;
+}
+
 .bottom-bar {
   margin: 0 12px calc(12px + var(--safe-bottom));
   padding-bottom: 0 !important;
