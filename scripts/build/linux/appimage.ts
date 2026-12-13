@@ -34,7 +34,6 @@
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, rmSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 
@@ -53,9 +52,10 @@ function unbundleWayland() {
 
   // linuxdeploy leaves the tree it packed behind, so the repack is the same
   // appimagetool the bundler downloaded, pointed back at an edited AppDir.
+  // Since tauri-cli 2.13 that is the copy the bundler ran from, in tools/ beside
+  // the AppDir; ~/.cache/tauri, where it used to be, no longer has it.
   const appdir = built.find(f => f.endsWith('.AppDir'))
-  const cache = process.env.XDG_CACHE_HOME || join(homedir(), '.cache')
-  const tool = join(cache, 'tauri', 'linuxdeploy-plugin-appimage.AppImage')
+  const tool = join(DIR, 'tools', 'linuxdeploy-plugin-appimage.AppImage')
   if (!appdir || !existsSync(tool)) {
     die(
       `Built ${image}, but it still carries the build machine's libwayland and\n`
