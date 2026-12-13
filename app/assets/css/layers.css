@@ -291,9 +291,10 @@
      style — settings-segment's, and the player's subtitle tabs': a quiet
      container with the chosen one filled in the accent. Vuetify's own is a grey
      pill in an outlined box, which made it the one control of its kind that
-     looked like neither of the other two. */
+     looked like neither of the other two. A pill like settings-segment, which
+     sits right under it. */
   .v-tabs--inset {
-    --v-tabs-inset-radius: 8px;
+    --v-tabs-inset-radius: 999px;
     --v-tabs-slider-background: rgb(var(--v-theme-primary));
     background: color-mix(in srgb, rgb(var(--v-theme-surface-container-low)) 60%, transparent);
     box-shadow: none;
