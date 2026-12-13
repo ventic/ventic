@@ -182,7 +182,10 @@ useUpdatesStore().check()
 
 // Unlayered, so a user rule beats both Vuetify's components and UnoCSS —
 // otherwise "advanced" would mean "fight the cascade" (see assets/css/layers.css).
-useStyleTag(computed(() => currentCss(settings.customCss)), { id: 'ventic-custom-css' })
+// The presets' newer text arrives with their chunk; until then a preset block
+// applies as it was saved, which is the same block or an older build's.
+const presets = usePresets()
+useStyleTag(computed(() => presets.value?.currentCss(settings.customCss) ?? settings.customCss), { id: 'ventic-custom-css' })
 </script>
 
 <template>

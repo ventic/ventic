@@ -1,4 +1,3 @@
-import { CSS_PRESETS, hasPreset } from '~/utils/css-presets'
 import { lensMap } from '~/utils/lens'
 
 /**
@@ -34,9 +33,10 @@ export default defineNuxtPlugin(() => {
     return
 
   const settings = useSettingsStore()
+  const presets = usePresets()
   const selector = computed(() => settings.reduceEffects || isTv() === true
     ? ''
-    : CSS_PRESETS.filter(p => p.lens && hasPreset(settings.customCss, p.id)).map(p => p.lens).join(','))
+    : presets.value?.presetTargets(settings.customCss, 'lens') ?? '')
 
   const defs = document.createElementNS(SVG, 'svg')
   defs.setAttribute('aria-hidden', 'true')

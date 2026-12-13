@@ -212,7 +212,11 @@ for (const [name, p] of PRESET_LIST) {
 // — an unlayered rule can't beat that rule's `!important` — so a name that
 // drifts on either side is a preset that silently does nothing.
 const layers = readFileSync('app/assets/css/layers.css', 'utf8')
+// usePresets loads this module only once the box holds a preset, and spots one
+// by its opening marker without loading it: they must agree on what that is.
+const mark = readFileSync('app/composables/usePresets.ts', 'utf8').match(/MARK = '([^']+)'/)![1]!
 for (const preset of CSS_PRESETS) {
+  assert.ok(withPreset('', preset, true).startsWith(mark), `preset ${preset.id} opens with something usePresets won't see`)
   for (const [, variable] of preset.css.matchAll(/(--(?:panel|menu)-[a-z]+)\s*:/g))
     assert.ok(layers.includes(`var(${variable}`), `preset ${preset.id} sets ${variable}, which layers.css never reads`)
   const on = withPreset('a { color: red }', preset, true)

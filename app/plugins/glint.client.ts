@@ -1,5 +1,3 @@
-import { CSS_PRESETS, hasPreset } from '~/utils/css-presets'
-
 /**
  * Where on a control the mouse is, for a CSS preset to light the glass there:
  * `--glint-x` and `--glint-y` on whatever the preset's `glint` selector names,
@@ -9,7 +7,8 @@ import { CSS_PRESETS, hasPreset } from '~/utils/css-presets'
  */
 export default defineNuxtPlugin(() => {
   const settings = useSettingsStore()
-  const selector = computed(() => CSS_PRESETS.filter(p => p.glint && hasPreset(settings.customCss, p.id)).map(p => p.glint).join(','))
+  const presets = usePresets()
+  const selector = computed(() => presets.value?.presetTargets(settings.customCss, 'glint') ?? '')
   let lit: HTMLElement | null = null
 
   function move(e: PointerEvent) {

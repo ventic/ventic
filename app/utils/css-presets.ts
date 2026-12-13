@@ -648,6 +648,11 @@ export function hasPreset(css: string, id: string) {
   return opening(id).test(css)
 }
 
+/** The `lens` or `glint` selectors of every preset in the box, as one list. */
+export function presetTargets(css: string, kind: 'lens' | 'glint') {
+  return CSS_PRESETS.filter(p => p[kind] && hasPreset(css, p.id)).map(p => p[kind]).join(',')
+}
+
 /** The box's text with the preset added at the end, or its block taken out. */
 export function withPreset(css: string, preset: CssPreset, on: boolean) {
   const at = css.search(opening(preset.id))
