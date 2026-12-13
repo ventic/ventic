@@ -60,8 +60,10 @@ useResizeObserver(bar, () => {
 })
 onUnmounted(() => document.documentElement.style.removeProperty('--nav-height'))
 
-const TAB = 'flex flex-1 flex-col items-center gap-1 border-0 bg-transparent px-1 pb-2.5 pt-2.5 text-label-medium outline-none transition-colors'
-const PILL = 'grid h-8 w-16 place-items-center rounded-full transition-colors'
+// `min-w-0` and a pill that gives way: five fixed 64px pills are 360px, which a
+// phone set to a larger display size (320dp) can't hold, and More went off the edge.
+const TAB = 'flex min-w-0 flex-1 flex-col items-center gap-1 whitespace-nowrap border-0 bg-transparent px-1 pb-2.5 pt-2.5 text-label-medium outline-none transition-colors'
+const PILL = 'grid h-8 w-full max-w-16 place-items-center rounded-full transition-colors'
 </script>
 
 <template>

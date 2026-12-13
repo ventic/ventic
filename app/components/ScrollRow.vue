@@ -135,8 +135,10 @@ function page(direction: 1 | -1) {
       <v-spacer />
       <!-- Shown while anything in the row has focus too, so a remote can see how
            far the row goes. tabindex="-1" keeps them out of the d-pad's way:
-           arrowing along the row already scrolls it. -->
-      <div v-if="overflows" class="flex gap-1 opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100">
+           arrowing along the row already scrolls it. Not on a phone: nothing
+           there hovers, a thumb swipes the row, and the two invisible buttons
+           still took 88px from the title beside them. -->
+      <div v-if="overflows" class="hidden gap-1 opacity-0 md:flex transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100">
         <!-- Back, then on: the flex row puts them on the reader's side either
              way, and each chevron points toward where it pages. -->
         <v-btn icon size="small" variant="text" color="on-surface" tabindex="-1" :disabled="atStart" @click="page(-1)">

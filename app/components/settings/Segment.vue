@@ -26,6 +26,10 @@ const model = defineModel<T>({ required: true })
  * its two edges rather than a position and a width: the leading edge goes first
  * and the trailing one follows a beat later, and that stretch is what reads as
  * a drop of liquid rather than a box on rails.
+ *
+ * A row wider than the screen (four levels in Russian, on a phone) scrolls
+ * sideways rather than running off the edge, and the pill scrolls with it:
+ * its edges are in the row's own coordinates.
  */
 const root = ref<HTMLElement>()
 const edges = ref<{ left: number, right: number }>()
@@ -54,7 +58,7 @@ useResizeObserver(root, place)
 <template>
   <div
     ref="root"
-    class="segment relative flex gap-1 rounded-full bg-surface-container-low/60 p-1"
+    class="segment no-scrollbar relative max-w-full flex gap-1 overflow-x-auto rounded-full bg-surface-container-low/60 p-1"
     :class="inline ? 'self-start' : 'w-full'"
   >
     <span

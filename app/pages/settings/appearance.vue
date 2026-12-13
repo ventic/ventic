@@ -10,6 +10,9 @@ import { mdiImageOutline, mdiMonitorScreenshot, mdiPaletteOutline } from '@mdi/j
  * back to the one that was open.
  */
 const route = useRoute()
+// Three labels with icons are wider than a phone; the words alone fit, on a
+// tighter padding than Vuetify's 16px ("Plano de fundo").
+const { xs } = useDisplay()
 
 // The value is the path: the tab bar is really a set of links, and matching a
 // route against `localePath` is what saves a second table mapping the two.
@@ -29,8 +32,8 @@ const tab = computed({
 
 <template>
   <div class="flex flex-col gap-6">
-    <v-tabs v-model="tab" inset grow color="primary">
-      <v-tab v-for="t in TABS" :key="t.value" :ripple="false" :value="t.value" :prepend-icon="t.icon" :text="t.title()" />
+    <v-tabs v-model="tab" inset grow color="primary" class="[&_.v-tab]:px-3">
+      <v-tab v-for="t in TABS" :key="t.value" :ripple="false" :value="t.value" :prepend-icon="xs ? undefined : t.icon" :text="t.title()" />
     </v-tabs>
     <nuxt-page />
   </div>

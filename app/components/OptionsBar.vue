@@ -41,6 +41,8 @@ const { width } = useElementSize(bar)
 // `mobile` stands in until the observer has measured, which is what this
 // decision used to be made on — otherwise a phone paints one frame of inline
 // dropdowns on the way to hiding them.
+const other = computed(() => LAYOUTS.find(l => l.value !== ui.layout) ?? LAYOUTS[0]!)
+
 const roomy = computed(() => width.value ? width.value >= (props.needs ?? 740) : !mobile.value)
 </script>
 
@@ -59,7 +61,23 @@ const roomy = computed(() => width.value ? width.value >= (props.needs ?? 740) :
     <slot v-if="roomy" name="filters" />
 
     <!-- No room: one button for the lot. The count is there because a filter
-         left on from last time is otherwise invisible once the sheet is shut. -->
+         left on from last time is otherwise invisible once the sheet is shut.
+         Only the icon on a phone, where its label cost the dropdown on the left
+         enough width that "Popular" read "Po…". -->
+    <v-btn
+      v-else-if="$slots.filters && mobile"
+      icon
+      size="42"
+      variant="text"
+      color="on-surface"
+      class="shrink-0"
+      :aria-label="$t('Filters')"
+      @click="sheet = true"
+    >
+      <v-badge :model-value="!!active" :content="active" color="primary">
+        <v-icon :icon="mdiTune" size="24" />
+      </v-badge>
+    </v-btn>
     <v-btn
       v-else-if="$slots.filters"
       :prepend-icon="mdiTune"
@@ -96,7 +114,22 @@ const roomy = computed(() => width.value ? width.value >= (props.needs ?? 740) :
 
     <slot name="view" />
 
+    <!-- A phone gets one button that flips to the other layout: two buttons
+         were 84px of a 328px bar, for a choice made once. -->
+    <v-btn
+      v-if="mobile"
+      icon
+      size="42"
+      variant="text"
+      color="on-surface"
+      class="shrink-0 bg-surface-container/50"
+      :aria-label="other.title()"
+      @click="ui.layout = other.value"
+    >
+      <v-icon :icon="other.icon" size="24" />
+    </v-btn>
     <v-btn-toggle
+      v-else
       v-model="ui.layout"
       mandatory
       variant="text"

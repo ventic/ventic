@@ -257,6 +257,13 @@
     text-overflow: clip;
   }
 
+  /* A field's hint is a sentence too, and Vuetify gives it a 12px line height
+     meant for one line: wrapped on a phone, the four lines under the TMDB
+     token on the About page sat on top of each other. */
+  .v-messages__message {
+    line-height: 1.35;
+  }
+
   /* The sidebars' items, for the same reason in other languages: Settings'
      sidebar is 228px, and "Use your phone" is "Воспользуйтесь телефоном" in
      Russian. Two lines before an ellipsis rather than one. */

@@ -31,6 +31,7 @@ import {
  * the bottom on a phone, and one fewer shell to keep in step with them.
  */
 const downloads = useDownloadsStore()
+const { xs } = useDisplay()
 const canReveal = canOpenFolder()
 
 /** Which torrent's files are open — one at a time, so one open row is one request (see DownloadFiles). */
@@ -204,7 +205,7 @@ async function add() {
   <div class="h-full min-h-0 flex flex-col">
     <div class="shrink-0 flex flex-col gap-2 px-3 pb-3 md:px-6">
       <div class="flex items-center gap-2">
-        <h1 class="text-title-large shrink-0">
+        <h1 class="text-title-large min-w-0 truncate">
           {{ $t('Downloads') }}
         </h1>
 
@@ -230,8 +231,10 @@ async function add() {
           <v-icon :icon="paused ? mdiTrayArrowDown : mdiPause" />
           <v-tooltip activator="parent" :text="paused ? $t('Resume all') : $t('Pause all')" />
         </v-btn>
-        <v-btn :prepend-icon="mdiMagnetOn" variant="tonal" @click="adding = true">
-          {{ $t('Add magnet') }}
+        <!-- "Add" on a phone, where the icon says what: "Téléchargements" and
+             "Ajouter un magnet" side by side are wider than one. -->
+        <v-btn :prepend-icon="mdiMagnetOn" variant="tonal" class="shrink-0" @click="adding = true">
+          {{ xs ? $t('Add') : $t('Add magnet') }}
         </v-btn>
       </div>
 
