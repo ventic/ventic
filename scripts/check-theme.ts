@@ -7,6 +7,7 @@ import { contrast, fromHue, hueOf, luminance, mix, scheme, toRgb } from '../app/
 import { PRESET_LIST, PRESETS } from '../app/theme/presets'
 import { paintedTheme, themes } from '../app/theme/themes'
 import { CSS_PRESETS, hasPreset, withPreset } from '../app/utils/css-presets'
+import { lensMap } from '../app/utils/lens'
 import { backdropFor } from '../app/utils/tmdb'
 import vuetifyConfig from '../vuetify.config'
 import './i18n-stub'
@@ -219,6 +220,23 @@ for (const preset of CSS_PRESETS) {
   assert.equal(withPreset(on, preset, true), on, 'adding a preset twice adds it once')
   assert.equal(withPreset(on, preset, false), 'a { color: red }', 'taking a preset out leaves exactly what was there')
   assert.equal(withPreset(withPreset('', preset, true), preset, false), '')
+}
+
+// The lens: flat in the middle, pulling inward at every rim, the two sides
+// mirror images, and nothing at all outside a rounded corner. A sign flipped
+// here is glass that pushes the picture out of itself instead of bending it in.
+{
+  const w = 120
+  const h = 44
+  const map = lensMap(w, h, 22, 18)
+  const at = (x: number, y: number) => [map[(y * w + x) * 4], map[(y * w + x) * 4 + 1]]
+  assert.deepEqual(at(60, 22), [128, 128], 'the middle of the glass is flat')
+  assert.ok(at(30, 0)[1] > 200, 'the top rim looks down into the glass')
+  assert.ok(at(30, h - 1)[1] < 56, 'the bottom rim looks up into it')
+  assert.ok(at(0, 22)[0] > 200 && at(w - 1, 22)[0] < 56, 'each end looks inward')
+  for (let x = 0; x < w; x++)
+    assert.equal(at(x, 22)[0] + at(w - 1 - x, 22)[0], 256, 'left and right are mirror images')
+  assert.deepEqual(lensMap(40, 40, 8, 10).slice(0, 2), new Uint8ClampedArray([128, 128]), 'outside a rounded corner nothing moves')
 }
 
 console.log('check-theme: ok')

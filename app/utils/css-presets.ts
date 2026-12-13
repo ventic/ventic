@@ -13,12 +13,29 @@ export interface CssPreset {
   id: string
   title: () => string
   css: string
+  /**
+   * What refracts, where the engine can draw it (plugins/lens.client.ts): each
+   * match gets `--lens`, a filter fitted to its size, for the CSS to put in
+   * its backdrop-filter. Elsewhere the variable is never set.
+   */
+  lens?: string
 }
 
 export const CSS_PRESETS: CssPreset[] = [
   {
     id: 'liquid-glass',
     title: () => $t('Liquid glass'),
+    lens: [
+      '.v-btn:is(.v-btn--variant-tonal, .v-btn--variant-outlined)',
+      '.v-main header .v-btn--icon',
+      '.v-btn-toggle',
+      '.v-tabs--inset',
+      '.segment',
+      '.v-field:is(.v-field--variant-solo-filled, .v-field--variant-solo, .v-field--variant-filled)',
+      '.v-switch__thumb',
+      '.v-menu > .v-overlay__content > :is(.v-card, .v-list, .v-sheet)',
+      '.bottom-bar',
+    ].join(', '),
     css: `/* Liquid glass, after iOS 26 and GlassKit's CSS-only take on it (MIT):
    clear panes that lift the colour behind them, light caught on every rim,
    capsules for controls, and a clear drop of glass over whatever is chosen. */
@@ -60,6 +77,13 @@ export const CSS_PRESETS: CssPreset[] = [
   --lg-gloss: linear-gradient(180deg, rgb(255 255 255 / 0.32), rgb(255 255 255 / 0) 58%);
   --lg-blur: blur(12px) saturate(190%);
   --lg-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Where the engine can bend the picture behind the glass (html.lens), the
+   controls are clear glass as Apple's are: a frost would blur away everything
+   there was to bend. Elsewhere they stay frosted. */
+html.lens {
+  --lg-blur: blur(2px) saturate(180%);
 }
 
 /* A television's GPU pays for every blur, so the small controls go without. */
@@ -115,6 +139,21 @@ html.light {
 
 .v-overlay__content > .v-list {
   padding: 6px;
+}
+
+/* Where the engine can bend the picture (see the preset's lens list), the
+   phone's bar keeps less blur so there is a picture to bend: the posters
+   scrolling under it, as under iOS 26's tab bar. */
+html:not(.reduce-effects) .v-menu > .v-overlay__content > :is(.v-card, .v-list, .v-sheet) {
+  backdrop-filter: var(--menu-filter) var(--lens,);
+}
+
+html:not(.reduce-effects) .bottom-bar {
+  backdrop-filter: blur(14px) saturate(200%) brightness(1.06);
+}
+
+html.lens:not(.reduce-effects) .bottom-bar {
+  backdrop-filter: blur(5px) saturate(200%) brightness(1.06) var(--lens,);
 }
 
 .v-navigation-drawer.panel:not(.v-navigation-drawer--rail) {
@@ -175,7 +214,7 @@ html.light {
   background-image: var(--lg-sheen);
   border-color: transparent;
   box-shadow: var(--lg-rim), var(--lg-drop-sm);
-  backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur) var(--lens,);
 }
 
 /* Under the pointer the glass catches more light, rather than Material's
@@ -192,7 +231,7 @@ html.light {
   background-color: var(--lg-fill);
   background-image: var(--lg-sheen);
   box-shadow: var(--lg-rim), var(--lg-drop-sm);
-  backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur) var(--lens,);
 }
 
 .v-btn--icon.v-btn--variant-text:is(:hover, :focus-visible) > .v-btn__overlay {
@@ -205,7 +244,7 @@ html.light {
 .segment {
   background: var(--lg-sheen), var(--lg-fill);
   box-shadow: var(--lg-rim), var(--lg-drop-sm);
-  backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur) var(--lens,);
 }
 
 .v-tabs--inset {
@@ -297,7 +336,7 @@ button[aria-pressed='true']:not(.segment > button) {
 .v-field:is(.v-field--variant-solo-filled, .v-field--variant-solo, .v-field--variant-filled) {
   background: var(--lg-sheen), var(--lg-fill);
   box-shadow: var(--lg-rim), var(--lg-drop-sm);
-  backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur) var(--lens,);
 }
 
 .v-field--focused:is(.v-field--variant-solo-filled, .v-field--variant-solo, .v-field--variant-filled) {
