@@ -152,6 +152,39 @@ export function apkProgress(): ApkInstall {
   }
 }
 
+/** A copy into the shared Downloads, as MainActivity's `savingProgress` reports it. */
+export interface Saving {
+  status: 'idle' | 'copying' | 'done' | 'failed'
+  name?: string
+  /** 0–1. */
+  progress?: number
+}
+
+/**
+ * Can a finished download be copied into the shared Downloads folder, where a
+ * file manager or a computer over USB can reach it? Android 10 and up; the
+ * desktop has "Open folder" instead, its downloads being in a folder of the
+ * user's own already.
+ */
+export function canSaveToDownloads() {
+  return !!bridge()?.canSave?.()
+}
+
+/** Start that copy. Empty when it started; otherwise why not. */
+export function saveToDownloads(path: string): '' | 'busy' | 'unsupported' | 'missing' {
+  return (bridge()?.saveToDownloads?.(path) ?? 'unsupported') as '' | 'busy' | 'unsupported' | 'missing'
+}
+
+/** Where that copy has got to. Polled, like `apkProgress`. */
+export function savingProgress(): Saving {
+  try {
+    return JSON.parse(bridge()?.savingProgress?.() || '{}') as Saving
+  }
+  catch {
+    return { status: 'failed' }
+  }
+}
+
 /**
  * Is this the Android app at all — phone or television? The bridge below is
  * installed by MainActivity before the page loads and by nothing else.
@@ -195,6 +228,9 @@ function bridge() {
       openStore?: () => boolean
       leave?: () => void
       mediaKeys?: (on: boolean) => void
+      canSave?: () => boolean
+      saveToDownloads?: (path: string) => string
+      savingProgress?: () => string
     }
   }).VenticScreen
 }

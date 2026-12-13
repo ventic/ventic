@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { EngineFile, EngineTorrent } from '~/utils/torrents'
-import { mdiFolderOpenOutline, mdiPlay } from '@mdi/js'
+import { mdiFolderDownloadOutline, mdiFolderOpenOutline, mdiPlay } from '@mdi/js'
 
 /**
  * What is actually inside a torrent: pick the episode you want, play any of
@@ -20,12 +20,15 @@ const emit = defineEmits<{
   play: [index: number, file: EngineFile]
   /** Open the file's own folder. */
   open: [file: EngineFile]
+  /** Copy the finished file into the shared Downloads (Android). */
+  save: [file: EngineFile]
 }>()
 
 const downloads = useDownloadsStore()
 
 const files = ref<EngineFile[]>([])
 const canReveal = canOpenFolder()
+const canSave = canSaveToDownloads()
 
 const ACT = 'grid size-8 shrink-0 place-items-center border-0 rounded-full bg-transparent text-on-surface opacity-70 transition-colors hover:bg-on-surface/8 hover:opacity-100 focus-visible:bg-on-surface/8 focus-visible:opacity-100'
 
@@ -100,6 +103,20 @@ async function setIncluded(index: number, included: boolean) {
         </button>
         <button v-if="canReveal" v-tooltip:top="$t('Open containing folder')" type="button" :class="ACT" @click="emit('open', file)">
           <svg viewBox="0 0 24 24" class="size-5 fill-current"><path :d="mdiFolderOpenOutline" /></svg>
+        </button>
+        <!-- Only once the whole file is there: a copy of half a film is a
+             broken film in somebody's Downloads. -->
+        <button
+          v-if="canSave"
+          v-tooltip:top="$t('Save to Downloads')"
+          type="button"
+          :class="ACT"
+          :disabled="progress(index) < 100"
+          :aria-label="$t('Save to Downloads')"
+          class="disabled:pointer-events-none disabled:opacity-30"
+          @click="emit('save', file)"
+        >
+          <svg viewBox="0 0 24 24" class="size-5 fill-current"><path :d="mdiFolderDownloadOutline" /></svg>
         </button>
       </div>
     </div>

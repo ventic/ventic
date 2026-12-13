@@ -104,6 +104,13 @@
     min-height: calc(100dvh / var(--ui-zoom, 1));
   }
 
+  /* A phone's bar along the bottom (AppNav) is no Vuetify layout item, so
+     Vuetify leaves a snackbar sitting on top of it. --nav-height is 0 wherever
+     there is no bar. */
+  .v-snackbar:not(.v-snackbar--top) {
+    padding-bottom: calc(var(--v-layout-bottom, 0px) + var(--nav-height, 0px));
+  }
+
   /* How much of the theme each surface keeps and what is behind it, as
      variables: Settings → Appearance → Background writes them (app.vue), and the
      unlayered CSS box in Settings can override them, which it never could the

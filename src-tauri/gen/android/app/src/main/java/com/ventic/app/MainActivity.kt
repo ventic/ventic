@@ -113,6 +113,16 @@ class MainActivity : TauriActivity() {
   /** Whether the installer has already been opened for that file. */
   private var updateHandedOver = false
 
+  /**
+   * The one file being copied into the shared Downloads (`saveToDownloads`),
+   * read by `savingProgress` from the JavaBridge thread while the copy runs on
+   * its own: idle, copying, done or failed.
+   */
+  @Volatile private var saveStatus = "idle"
+  @Volatile private var saveName = ""
+  @Volatile private var saveDone = 0L
+  @Volatile private var saveTotal = 0L
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
@@ -608,6 +618,100 @@ class MainActivity : TauriActivity() {
           },
         )
       }
+      return out.toString()
+    }
+
+    /**
+     * Copy a downloaded file into the shared Downloads folder, under Ventic/,
+     * where a file manager, a computer over USB or another player finds it and
+     * uninstalling the app doesn't take it (issue #40).
+     *
+     * A copy, never a move: the engine keeps seeding and resuming from its own,
+     * and a file in shared storage belongs to this *install* — after a reinstall
+     * Ventic could no longer delete or resume one it had moved there. So the
+     * download folder stays where it is and this is an export.
+     *
+     * MediaStore from API 29, which needs no permission at all. Below that
+     * shared storage wants WRITE_EXTERNAL_STORAGE, which this app does not ask
+     * for, so it answers "unsupported" and the page never offers the button
+     * (`canSaveToDownloads`). Only a file in one of the app's own folders is
+     * copied: the page names it, and nothing else on the device is ours to
+     * hand out.
+     *
+     * A film is gigabytes, so the copy runs on a thread of its own — every call
+     * in here blocks the page until it returns — and the page polls
+     * `savingProgress`, as it does `updateProgress`. Returns "" when it started,
+     * or why not: busy, unsupported, missing.
+     */
+    @JavascriptInterface
+    fun saveToDownloads(path: String): String {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return "unsupported"
+      if (saveStatus == "copying") return "busy"
+      val file = runCatching { java.io.File(path).canonicalFile }.getOrNull() ?: return "missing"
+      val ours = (getExternalFilesDirs(null).toList() + externalCacheDirs.toList() + listOf(filesDir, cacheDir))
+        .filterNotNull()
+        .mapNotNull { runCatching { it.canonicalPath + java.io.File.separator }.getOrNull() }
+      if (!file.isFile || ours.none { file.path.startsWith(it) }) return "missing"
+
+      saveName = file.name
+      saveDone = 0L
+      saveTotal = file.length()
+      saveStatus = "copying"
+      Thread {
+        val resolver = contentResolver
+        var uri: Uri? = null
+        // Wrapped whole, for the reason `probeFileLimit` is: an uncaught
+        // exception on a thread of our own kills the app. A copy that fails
+        // halfway takes its half-written entry with it rather than leaving a
+        // broken film in the user's Downloads.
+        saveStatus = runCatching {
+          val type = android.webkit.MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
+          val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, type)
+            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Ventic")
+            // Hidden from other apps until the last byte is in.
+            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+          }
+          val target = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: error("MediaStore refused the entry")
+          uri = target
+          resolver.openOutputStream(target)!!.use { out ->
+            file.inputStream().use { input ->
+              val buffer = ByteArray(1 shl 20)
+              while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                out.write(buffer, 0, n)
+                saveDone += n
+              }
+            }
+          }
+          resolver.update(
+            target,
+            android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) },
+            null,
+            null,
+          )
+          "done"
+        }.getOrElse {
+          uri?.let { u -> runCatching { resolver.delete(u, null, null) } }
+          "failed"
+        }
+      }.apply { isDaemon = true; name = "ventic-save" }.start()
+      return ""
+    }
+
+    /** Whether `saveToDownloads` can work on this Android at all, so the page can leave the button out. */
+    @JavascriptInterface
+    fun canSave(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+
+    /** That copy, as JSON: `status`, the file's `name`, and `progress` 0–1. */
+    @JavascriptInterface
+    fun savingProgress(): String {
+      val out = JSONObject().put("status", saveStatus).put("name", saveName)
+      if (saveTotal > 0) out.put("progress", saveDone.toDouble() / saveTotal)
       return out.toString()
     }
 

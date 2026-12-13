@@ -222,4 +222,19 @@ assert.ok(
   'and is boxed directly, since StorageFactoryExt::boxed() would discard that',
 )
 
+// "Save to Downloads" (issue #40) crosses the same bridge as the updater: a
+// name changed on one side is a button that is never drawn, or one that does
+// nothing, and nothing compiles the two together.
+for (const method of ['canSave', 'saveToDownloads', 'savingProgress']) {
+  assert.ok(activity.includes(`fun ${method}(`), `MainActivity answers ${method}()`)
+  assert.ok(platform.includes(`${method}?.(`), `and platform.ts is what calls it`)
+}
+for (const state of ['idle', 'copying', 'done', 'failed']) {
+  assert.ok(activity.includes(`"${state}"`), `Kotlin can report a copy ${state}`)
+  assert.ok(new RegExp(`Saving[^}]*'${state}'`).test(platform), `and Saving lists ${state}`)
+}
+// A file outside the app's own folders is never copied out: the page names
+// the path, and the bridge must not hand out anything else on the device.
+assert.ok(/fun saveToDownloads[\s\S]*?ours\.none \{ file\.path\.startsWith\(it\) \}/.test(activity), 'saveToDownloads copies only from the app\'s own folders')
+
 console.log('android downloads: ok')

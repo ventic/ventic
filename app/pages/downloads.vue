@@ -115,22 +115,51 @@ async function remove(t: EngineTorrent, keepFiles: boolean) {
 
 /**
  * Where the data actually landed. `output_folder` is the torrent's own folder
- * and a file's components are relative to it, so a file inside a pack opens the
- * subfolder it sits in rather than the root.
+ * and a file's components are relative to it, so a file inside a pack sits in
+ * a subfolder rather than the root. `folder` stops at that subfolder.
  */
-async function openFolder(t: EngineTorrent, file?: EngineFile) {
-  const parts = file?.components?.slice(0, -1) ?? []
+function pathOf(t: EngineTorrent, file?: EngineFile, folder = false) {
+  const parts = file ? file.components ?? [file.name] : []
   // The engine hands back a native path, so on Windows it is already
   // backslash-separated — appending components with `/` would hand the shell a
   // path it opens only sometimes.
   const sep = t.output_folder.includes('\\') ? '\\' : '/'
+  return [t.output_folder, ...folder ? parts.slice(0, -1) : parts].join(sep)
+}
+
+async function openFolder(t: EngineTorrent, file?: EngineFile) {
   try {
-    await useTauriShellOpen([t.output_folder, ...parts].join(sep))
+    await useTauriShellOpen(pathOf(t, file, true))
   }
   catch (e) {
     toast.value = $t('Couldn\'t open the folder: {error}', { error: e instanceof Error ? e.message : String(e) })
   }
 }
+
+/**
+ * Copy a finished file out to the shared Downloads (issue #40), and say how it
+ * went. Kotlin copies on a thread of its own; this only watches.
+ */
+const savingTimer = ref<ReturnType<typeof setInterval>>()
+function save(t: EngineTorrent, file: EngineFile) {
+  const problem = saveToDownloads(pathOf(t, file))
+  if (problem) {
+    toast.value = problem === 'busy' ? $t('Another file is still being saved.') : $t('Couldn\'t save {name}.', { name: file.name })
+    return
+  }
+  toast.value = $t('Saving {name} to Downloads…', { name: file.name })
+  clearInterval(savingTimer.value)
+  savingTimer.value = setInterval(() => {
+    const state = savingProgress()
+    if (state.status === 'copying')
+      return
+    clearInterval(savingTimer.value)
+    toast.value = state.status === 'done'
+      ? $t('Saved to {folder}.', { folder: 'Download/Ventic' })
+      : $t('Couldn\'t save {name}.', { name: file.name })
+  }, 1000)
+}
+onUnmounted(() => clearInterval(savingTimer.value))
 
 async function copyMagnet(t: EngineTorrent) {
   await navigator.clipboard.writeText(magnetForHash(t.info_hash))
@@ -341,6 +370,7 @@ async function add() {
           class="mx-2 mb-2"
           @play="(index, file) => play(t, index, file)"
           @open="file => openFolder(t, file)"
+          @save="file => save(t, file)"
         />
       </div>
 
