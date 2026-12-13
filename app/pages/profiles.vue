@@ -37,7 +37,7 @@ async function more(minutes: number) {
 <template>
   <v-app>
     <app-background />
-    <v-main class="relative z-1 h-dvh">
+    <v-main class="relative z-1 h-app">
       <div data-dpad-start class="safe-inset h-full overflow-y-auto">
         <v-empty-state
           v-if="locked"

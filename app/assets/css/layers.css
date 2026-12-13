@@ -98,6 +98,12 @@
    component styles go. `.panel` is the frosted surface the chrome floats on:
    sidebar, toolbars, and every menu/select popup. */
 @layer vuetify-final {
+  /* Vuetify's screen-high wrapper, which the layouts' `v-main` grows to fill:
+     undone from a CSS zoom for the reason `h-app` is (uno.config). */
+  .v-application__wrap {
+    min-height: calc(100dvh / var(--ui-zoom, 1));
+  }
+
   /* How much of the theme each surface keeps and what is behind it, as
      variables: Settings → Appearance → Background writes them (app.vue), and the
      unlayered CSS box in Settings can override them, which it never could the

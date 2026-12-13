@@ -556,7 +556,7 @@ useEventListener(window, 'keydown', (e: KeyboardEvent) => {
 
 <template>
   <v-app>
-    <v-main class="h-dvh overflow-hidden bg-black text-white">
+    <v-main class="h-app overflow-hidden bg-black text-white">
       <!-- Everything before mpv has a stream to open. -->
       <div v-if="!src" class="relative grid h-full place-items-center">
         <img

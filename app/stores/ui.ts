@@ -202,7 +202,7 @@ export const useUiStore = defineStore('ui', () => {
    * posters at the same size on the same phone. Wider than that, it is the
    * poster size unchanged.
    */
-  const rowCard = computed(() => `min(${cardWidth.value}px, 50vw - 8px)`)
+  const rowCard = computed(() => `min(${cardWidth.value}px, 50vw / var(--ui-zoom, 1) - 8px)`)
 
   const isGrid = computed(() => layout.value.startsWith('grid'))
   const isDetailed = computed(() => layout.value.endsWith('detail'))

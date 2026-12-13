@@ -24,7 +24,7 @@ const tv = isTv() === true
 
     <!-- The window never scrolls: the shell is a fixed-height column and each
          page scrolls its own content region, so the chrome stays put. -->
-    <v-main class="relative z-1 h-dvh">
+    <v-main class="relative z-1 h-app">
       <!-- The backdrop art is fixed behind this and stays full-bleed; only the
            content is pulled in off the system bars. With the bar along the
            bottom, that bar is what clears the gesture pill, so the column

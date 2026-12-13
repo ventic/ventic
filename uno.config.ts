@@ -111,6 +111,8 @@ export default defineConfig({
      * width — a `pl-` here sits in a later layer and would collapse it.
      */
     'safe-inset': 'pt-[var(--safe-top)] pb-[var(--safe-bottom)]',
+    /** The screen's height under any app scale — `h-dvh` grows with a CSS zoom (see --ui-zoom in app.vue). */
+    'h-app': 'h-[calc(100dvh/var(--ui-zoom,1))]',
 
     /**
      * The header a detail page opens with — a film's, a person's, a season's.

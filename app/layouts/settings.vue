@@ -17,7 +17,7 @@ const { mobile } = useDisplay()
          would be four of them. -->
     <setup-dialog />
 
-    <v-main data-dpad-start class="safe-inset relative z-1 h-dvh">
+    <v-main data-dpad-start class="safe-inset relative z-1 h-app">
       <slot />
     </v-main>
   </v-app>

@@ -107,6 +107,11 @@ watchEffect(() => {
   }
   document.documentElement.style.zoom = String(settings.uiScale)
   document.documentElement.style.setProperty('--frame-zoom', String(legacyZoom ? 1 / settings.uiScale : 1))
+  // The standard `zoom` multiplies viewport units too, so a screen-high `h-app`
+  // came out 125% of the screen at 125% — the phone's bottom bar and the end of
+  // every page below the glass — and short of it below 100%. Divided back out
+  // by `h-app` and the card width. Only measured on the standard one.
+  document.documentElement.style.setProperty('--ui-zoom', String(legacyZoom ? 1 : settings.uiScale))
 })
 
 /**
