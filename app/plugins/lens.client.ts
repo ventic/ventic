@@ -6,8 +6,10 @@ import { lensMap } from '~/utils/lens'
  * glass bending at its rim, which no blur can do. It is a displacement map in
  * an SVG filter, used as a `backdrop-filter` — and only Chromium draws that
  * (WebView2, Android's WebView, a Chrome tab). WebKitGTK and WKWebView accept
- * the syntax, report it supported, and draw nothing at all (measured on 2.54),
- * so the engine is asked by name and Linux and macOS keep the plain blur.
+ * the syntax, report it supported, and draw nothing at all — and drop the
+ * whole backdrop-filter it sits in, blur included (measured on 2.54, in the
+ * composited frame) — so the engine is asked by name and Linux and macOS keep
+ * the plain blur.
  *
  * A map fits one size and one corner, so each gets its own filter, minted once
  * from a canvas. The preset decides what is glass: this only sets `--lens` on
@@ -19,6 +21,9 @@ const SVG = 'http://www.w3.org/2000/svg'
 // How far in the bevel reaches, and how far it pulls at the rim, in px.
 const BEZEL = 22
 const PULL = 0.55
+// Glass bends red a little less than blue, so a rim splits the colours apart
+// faintly; red and blue are pulled this much less and more than green.
+const SPREAD = 0.08
 // Past this a map is a lot of canvas for glass that is mostly flat anyway.
 const MAX_AREA = 1200 * 900
 // Sizes come and go (menus, a window resized); start over past this many.
@@ -53,10 +58,27 @@ export default defineNuxtPlugin(() => {
     const map = document.createElementNS(SVG, 'feImage')
     for (const [k, v] of Object.entries({ href: canvas.toDataURL(), x: 0, y: 0, width: w, height: h, preserveAspectRatio: 'none', result: 'map' }))
       map.setAttribute(k, String(v))
-    const shift = document.createElementNS(SVG, 'feDisplacementMap')
-    for (const [k, v] of Object.entries({ in: 'SourceGraphic', in2: 'map', scale: Math.round(bezel * PULL * 2), xChannelSelector: 'R', yChannelSelector: 'G' }))
-      shift.setAttribute(k, String(v))
-    filter.append(map, shift)
+    filter.append(map)
+    // One pull per colour, each keeping only its own channel, laid back
+    // together: the flat middle moves none of them, so only the rim fringes.
+    const scale = bezel * PULL * 2
+    const keep = ['1 0 0 0 0', '0 1 0 0 0', '0 0 1 0 0']
+    keep.forEach((row, i) => {
+      const shift = document.createElementNS(SVG, 'feDisplacementMap')
+      for (const [k, v] of Object.entries({ in: 'SourceGraphic', in2: 'map', scale: (scale * (1 + (i - 1) * SPREAD)).toFixed(1), xChannelSelector: 'R', yChannelSelector: 'G', result: `s${i}` }))
+        shift.setAttribute(k, v)
+      const only = document.createElementNS(SVG, 'feColorMatrix')
+      const rows = keep.map((r, j) => (j === i ? r : '0 0 0 0 0'))
+      for (const [k, v] of Object.entries({ in: `s${i}`, type: 'matrix', values: `${rows.join(' ')} 0 0 0 1 0`, result: `c${i}` }))
+        only.setAttribute(k, v)
+      filter.append(shift, only)
+    })
+    for (const [a, b, out] of [['c0', 'c1', 'rg'], ['rg', 'c2', 'rgb']]) {
+      const add = document.createElementNS(SVG, 'feBlend')
+      for (const [k, v] of Object.entries({ in: a, in2: b, mode: 'screen', result: out }))
+        add.setAttribute(k, v)
+      filter.append(add)
+    }
     defs.append(filter)
     made.add(id)
   }
