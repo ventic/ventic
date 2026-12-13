@@ -33,6 +33,7 @@ export const CSS_PRESETS: CssPreset[] = [
       '.segment',
       '.v-field:is(.v-field--variant-solo-filled, .v-field--variant-solo, .v-field--variant-filled)',
       '.v-switch__thumb',
+      '.v-slider-thumb__surface',
       '.v-menu > .v-overlay__content > :is(.v-card, .v-list, .v-sheet)',
       '.bottom-bar',
     ].join(', '),
@@ -510,11 +511,49 @@ button[aria-pressed='true']:not(.segment > button) {
   box-shadow: none;
 }
 
-/* --- Sliders: a glossy white thumb --- */
+/* --- Sliders: iOS 26's. A thin groove filled to the value, no gaps cut round
+   the handle, and a white capsule that swells into a clear lens while it is
+   dragged. The hue spectrum is its own picture and keeps MD3's pieces --- */
 .v-slider-thumb__surface {
   background: linear-gradient(180deg, #fff, #e6e6ee);
   color: rgb(var(--v-theme-primary));
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.3), inset 0 -1px 1px rgb(0 0 0 / 0.08);
+}
+
+.v-slider--variant-pill:not(.spectrum) .v-slider-track {
+  --v-slider-pill-idle-clearance: 0px;
+  --v-slider-pill-active-clearance: 0px;
+  --v-slider-pill-center-clearance: 0px;
+  height: 6px !important;
+  border-radius: 999px;
+}
+
+.v-slider--variant-pill:not(.spectrum) :is(.v-slider-track__background, .v-slider-track__fill) {
+  border-radius: 999px;
+  mask: none !important;
+}
+
+.v-slider--variant-pill:not(.spectrum) .v-slider-track__stop {
+  display: none;
+}
+
+.v-slider--variant-pill:not(.spectrum) .v-slider-thumb {
+  --v-slider-pill-thumb-width: 34px;
+}
+
+.v-slider--variant-pill:not(.spectrum) .v-slider-thumb__surface {
+  height: 22px;
+  border-radius: 999px;
+  background: var(--lg-drop-gloss), linear-gradient(180deg, #fff, #ececf2);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.28), 0 0 0 0.5px rgb(0 0 0 / 0.08);
+  transition: transform 0.4s var(--lg-spring), background-color 0.25s, box-shadow 0.25s;
+}
+
+.v-slider--variant-pill:not(.spectrum) .v-slider-thumb--pressed .v-slider-thumb__surface {
+  transform: scale(1.35, 1.25);
+  background: var(--lg-drop-gloss), rgb(255 255 255 / 0.12);
+  box-shadow: var(--lg-rim-bright);
+  backdrop-filter: blur(1px) saturate(170%) var(--lens,);
 }`,
   },
 ]
