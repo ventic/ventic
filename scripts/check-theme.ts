@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { contrast, fromHue, hueOf, luminance, mix, scheme, toRgb } from '../app/theme/palette'
 import { PRESET_LIST, PRESETS } from '../app/theme/presets'
 import { paintedTheme, themes } from '../app/theme/themes'
-import { CSS_PRESETS, hasPreset, withPreset } from '../app/utils/css-presets'
+import { CSS_PRESETS, currentCss, hasPreset, withPreset } from '../app/utils/css-presets'
 import { lensMap } from '../app/utils/lens'
 import { backdropFor } from '../app/utils/tmdb'
 import vuetifyConfig from '../vuetify.config'
@@ -220,6 +220,16 @@ for (const preset of CSS_PRESETS) {
   assert.equal(withPreset(on, preset, true), on, 'adding a preset twice adds it once')
   assert.equal(withPreset(on, preset, false), 'a { color: red }', 'taking a preset out leaves exactly what was there')
   assert.equal(withPreset(withPreset('', preset, true), preset, false), '')
+
+  // A block written by an older build reads as this one's; an edited one, or
+  // one from before the marker carried a hash, is somebody's and stays.
+  const stale = withPreset('a { color: red }', { ...preset, css: 'a { color: blue }' }, true)
+  assert.equal(currentCss(stale), on, 'an untouched preset block follows the preset')
+  const edited = on.replace(preset.css, `${preset.css}\nb { color: green }`)
+  assert.equal(currentCss(edited), edited, 'an edited preset block is left alone')
+  const unhashed = on.replace(/ #\w+ \*\//, ' */').replace(preset.css, 'a { color: blue }')
+  assert.equal(currentCss(unhashed), unhashed, 'a block with no hash is left alone')
+  assert.ok(hasPreset(unhashed, preset.id) && !hasPreset(withPreset(unhashed, preset, false), preset.id))
 }
 
 // The lens: flat in the middle, pulling inward at every rim, the two sides

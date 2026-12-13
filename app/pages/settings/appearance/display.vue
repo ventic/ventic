@@ -25,7 +25,7 @@ const px = (value: number) => $t('{size} px', { size: value })
 const presets = computed(() => CSS_PRESETS.map(p => ({ ...p, on: hasPreset(settings.customCss, p.id) })))
 
 // Read back after the browser has had a go at it, a beat behind the typing.
-const dropped = refDebounced(computed(() => droppedRules(settings.customCss)), 400)
+const dropped = refDebounced(computed(() => droppedRules(currentCss(settings.customCss))), 400)
 
 const scale = computed({
   // A value the old slider saved need not be on the list, so show the nearest —
@@ -109,7 +109,7 @@ const scale = computed({
             </v-btn>
           </div>
           <v-textarea
-            v-model="settings.customCss"
+            :model-value="currentCss(settings.customCss)"
             :label="$t('Global CSS')"
             placeholder=".v-toolbar { letter-spacing: 0.5px }"
             rows="10"
@@ -120,6 +120,7 @@ const scale = computed({
             autocomplete="off"
             class="custom-css"
             hide-details
+            @update:model-value="settings.customCss = $event"
           />
           <p v-if="dropped" class="text-body-small pt-2 text-error">
             {{ $t('{count} rules couldn\'t be read and are being skipped. Check for a missing brace or a misspelt property.', { count: dropped }) }}

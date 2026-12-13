@@ -452,22 +452,56 @@ button[aria-pressed='true']:not(.segment > button) {
   },
 ]
 
-const start = (id: string) => `/* ventic:${id} */`
+/** FNV-1a: enough to tell the block the app wrote from one somebody edited. */
+function hash(text: string) {
+  let h = 0x811C9DC5
+  for (let i = 0; i < text.length; i++)
+    h = Math.imul(h ^ text.charCodeAt(i), 0x01000193)
+  return (h >>> 0).toString(36)
+}
+
+// The opening marker carries a hash of the text it was written with, so a
+// block nobody has touched can be told apart from one somebody has.
+const start = (preset: CssPreset) => `/* ventic:${preset.id} #${hash(preset.css)} */`
+const opening = (id: string) => new RegExp(`/\\* ventic:${id}(?: #(\\w+))? \\*/`)
 const end = (id: string) => `/* end ventic:${id} */`
+const block = (preset: CssPreset) => `${start(preset)}\n${preset.css}\n${end(preset.id)}`
 
 export function hasPreset(css: string, id: string) {
-  return css.includes(start(id))
+  return opening(id).test(css)
 }
 
 /** The box's text with the preset added at the end, or its block taken out. */
 export function withPreset(css: string, preset: CssPreset, on: boolean) {
-  const at = css.indexOf(start(preset.id))
+  const at = css.search(opening(preset.id))
   const to = css.indexOf(end(preset.id))
   if (!on)
     return at < 0 || to < 0 ? css : `${css.slice(0, at).trimEnd()}\n${css.slice(to + end(preset.id).length).trimStart()}`.trim()
   if (at >= 0)
     return css
-  return `${css.trimEnd()}${css.trim() ? '\n\n' : ''}${start(preset.id)}\n${preset.css}\n${end(preset.id)}\n`
+  return `${css.trimEnd()}${css.trim() ? '\n\n' : ''}${block(preset)}\n`
+}
+
+/**
+ * The box as it should apply: a preset block still exactly as the app wrote it
+ * is read as the preset this build ships, so it improves with the app instead
+ * of staying whatever it was the day it was switched on — which also left two
+ * installs on two different versions of it. An edited block is the user's and
+ * stays as it is. Done on reading rather than saved, because a synced box
+ * written back by two builds would be rewritten by each in turn.
+ */
+export function currentCss(css: string) {
+  for (const preset of CSS_PRESETS) {
+    const at = css.search(opening(preset.id))
+    const to = css.indexOf(end(preset.id), at)
+    if (at < 0 || to < 0)
+      continue
+    const [marker, written] = css.slice(at).match(opening(preset.id))!
+    const body = css.slice(at + marker.length, to).replace(/^\n/, '').replace(/\n$/, '')
+    if (written === hash(body))
+      css = css.slice(0, at) + block(preset) + css.slice(to + end(preset.id).length)
+  }
+  return css
 }
 
 /**
