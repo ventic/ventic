@@ -820,16 +820,27 @@ class MainActivity : TauriActivity() {
     KeyEvent.KEYCODE_MEDIA_PAUSE to "MediaPause",
     KeyEvent.KEYCODE_MEDIA_STOP to "MediaStop",
     KeyEvent.KEYCODE_MEDIA_NEXT to "MediaTrackNext",
+    KeyEvent.KEYCODE_MEDIA_PREVIOUS to "MediaTrackPrevious",
+    KeyEvent.KEYCODE_CHANNEL_UP to "ChannelUp",
+    KeyEvent.KEYCODE_CHANNEL_DOWN to "ChannelDown",
     KeyEvent.KEYCODE_MEDIA_FAST_FORWARD to "MediaFastForward",
     KeyEvent.KEYCODE_MEDIA_REWIND to "MediaRewind",
+  )
+
+  private val heldKeys = setOf(
+    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+    KeyEvent.KEYCODE_MEDIA_REWIND,
+    KeyEvent.KEYCODE_CHANNEL_UP,
+    KeyEvent.KEYCODE_CHANNEL_DOWN,
   )
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
     val media = mediaKeyNames[event.keyCode]
     if (media != null && holdingMedia) {
-      // Held, a seek key goes on seeking; anything else is one press.
-      val seek = event.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || event.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND
-      if (event.action == KeyEvent.ACTION_DOWN && (event.repeatCount == 0 || seek)) {
+      // Held, a seek key goes on seeking and a channel key on through the list;
+      // anything else is one press.
+      val repeats = event.keyCode in heldKeys
+      if (event.action == KeyEvent.ACTION_DOWN && (event.repeatCount == 0 || repeats)) {
         web?.evaluateJavascript("window.dispatchEvent(new KeyboardEvent('keydown', { key: '$media' }))", null)
       }
       return true

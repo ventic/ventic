@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { applyTheme, paintedTheme } from '~/theme/themes'
+import { applyTheme, paintedTheme, prepareTheme } from '~/theme/themes'
 
 // The settings page only writes preferences; this is where the two global ones
 // take effect. It sits in app.vue rather than a plugin because `useTheme()`
@@ -10,14 +10,24 @@ const theme = useTheme()
 
 /**
  * What to actually paint. Following the art reuses the two generated palettes
- * rather than adding a third — Vuetify sizes its stylesheet from the themes it
- * was built with — so it is the same swap the colour picker makes, with the
- * source coming off the screen instead of a slider. The user's own theme choice
+ * rather than adding a third — every theme Vuetify knows is more stylesheet to
+ * write again — so it is the same swap the colour picker makes, with the source
+ * coming off the screen instead of a slider. The user's own theme choice
  * is left alone underneath, and comes back when the setting goes off.
  */
 const painted = computed(() => paintedTheme(settings, ui.shownArt, ui.backdropImage))
 
-watch(painted, value => {
+watch(painted, async (value, _, onCleanup) => {
+  let stale = false
+  onCleanup(() => (stale = true))
+  // Never at launch: the theme the app opens in was put in place before Vuetify
+  // was (plugins/theme.client.ts). Only the first change to one it hasn't met.
+  const wait = prepareTheme(theme.themes.value, value.theme)
+  if (wait) {
+    await wait
+    if (stale)
+      return
+  }
   applyTheme(theme, value)
   // Every layer under the page — the native window, the webview, and `html`
   // before a stylesheet lands — follows the colour the app is actually painted,
@@ -29,22 +39,20 @@ watch(painted, value => {
 }, { immediate: true })
 
 /**
- * The other global preference that only takes effect here: the UI language.
+ * The other global preference kept here: the UI language.
  *
  * @nuxtjs/i18n owns the live locale, the store only remembers the choice — its
  * own memory would be a cookie, and a cookie on a `tauri://` origin is not
- * reliably kept. The URL carries no language (`strategy: 'no_prefix'`), so this
- * is the only thing that decides which one the app opens in: restore it once at
- * boot, then follow whatever the settings page switches to.
+ * reliably kept. The URL carries no language (`strategy: 'no_prefix'`), so the
+ * store is the only thing that decides which one the app opens in: it is put
+ * back before the first page by plugins/00.locale.client.ts, and this follows
+ * whatever the settings page switches to.
  */
 // `useNuxtApp().$i18n` rather than `useI18n()`: the same composer, but typed
 // flat as `Composer` instead of re-inferring vue-i18n's message-schema generics
 // over all 72 locale codes, which alone costs more than TypeScript's
 // instantiation budget for the whole app.
-const { locale, setLocale, locales } = useNuxtApp().$i18n
-
-if (settings.locale && settings.locale !== locale.value)
-  setLocale(settings.locale as typeof locale.value)
+const { locale, locales } = useNuxtApp().$i18n
 
 watch(locale, code => (settings.locale = code), { immediate: true })
 
@@ -134,8 +142,16 @@ if (isDesktop()) {
     if (!settings.closeToTray)
       return
     e.preventDefault()
+    // Said first: a film with no window left is a sound from nowhere, and the
+    // player stops for it (see MpvPlayer.vue).
+    ui.inTray = true
     await win.hide()
   })
+  // Whatever brings it back shows it and asks for the focus. Both are listened
+  // for, because a desktop may refuse the second.
+  const back = () => ui.inTray = false
+  win.onFocusChanged(({ payload }) => payload && back())
+  useEventListener(document, 'visibilitychange', () => document.visibilityState === 'visible' && back())
 }
 
 // One class, one block of CSS (assets/css/layers.css) — cheaper than teaching

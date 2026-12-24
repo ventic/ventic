@@ -1,4 +1,5 @@
-//! Keeping the screen on while a film is playing.
+//! Keeping the screen on while a film is playing, and the machine up while one
+//! is being served.
 //!
 //! Two hours of film is two hours of no keyboard and no mouse, which is exactly
 //! what every idle timer is watching for — so a screen blanks, a lock screen
@@ -27,13 +28,37 @@
 //! not one that outlives the call — ours would need a thread of its own to be
 //! worth anything). Android is `MainActivity.setPlayerMode`, which adds
 //! `FLAG_KEEP_SCREEN_ON` for as long as the player is up.
+//!
+//! **Casting is the other question** (`serving`). The film is on another screen,
+//! so this one may go dark — but the machine it is coming from may not sleep, and
+//! with nobody at it that is exactly what it sets about doing: the player, which
+//! held it awake until then, closes the moment the film is handed over. Asked for
+//! as long as the mirror is up (`cast_share`), and separately from the player's
+//! own, because a second film can be watched here in the meantime. Windows has no
+//! mpv to answer this one, so it gets a thread; Android's foreground service holds
+//! a wake lock for a cast already.
+
+/// The two things there are to ask for, each held and let go of by itself.
+#[derive(Clone, Copy, PartialEq)]
+enum What {
+	Screen,
+	Machine
+}
 
 /// Ask the OS to keep the display awake, or let it go again. Idempotent, and
 /// best-effort by design: a desktop that answers none of this is a desktop that
 /// blanks, not an error worth putting on screen mid-film.
 #[tauri::command]
 pub fn keep_awake(on: bool) {
-	platform::set(on);
+	platform::set(What::Screen, on);
+}
+
+/// Hold the machine awake while another device reads a film off it.
+///
+/// Off the async runtime: the bus is asked in blocking calls, and `cast_share` is
+/// not a place to make one.
+pub fn serving(on: bool) {
+	tauri::async_runtime::spawn_blocking(move || platform::set(What::Machine, on));
 }
 
 // ----------------------------------------------------------------------------
@@ -44,11 +69,15 @@ mod platform {
 	use std::sync::Mutex;
 
 	use zbus::blocking::{Connection, Proxy};
+	use zbus::zvariant::OwnedFd;
+
+	use super::What;
 
 	/// Who is asking, and why. Both are shown to the user by some desktops —
 	/// KDE lists them in the battery applet, `pmset`'s opposite number.
 	const WHO: &str = "Ventic";
 	const WHY: &str = "Playing a film";
+	const SERVING: &str = "Playing a film on another device";
 
 	/// The services a desktop answers this on: (bus name, object path,
 	/// interface). Both take `Inhibit(s app, s reason) -> u cookie` and
@@ -87,7 +116,63 @@ mod platform {
 	/// in `SERVICES`.
 	type Held = (Connection, Vec<(usize, u32)>);
 
-	pub fn set(on: bool) {
+	/// What holds the machine up: the bus the desktops were asked on, and
+	/// logind's own lock. Both are let go of by dropping them.
+	static SERVED: Mutex<Option<(Option<Connection>, Option<OwnedFd>)>> = Mutex::new(None);
+
+	pub fn set(what: What, on: bool) {
+		if what == What::Machine {
+			if let Ok(mut served) = SERVED.lock() {
+				*served = None;
+				*served = on.then(|| (desktop(), logind()));
+			}
+			return;
+		}
+		screen(on);
+	}
+
+	/// "Don't suspend", without "don't blank": KDE, XFCE and LXQt answer the first
+	/// of these, GNOME, Cinnamon and MATE the second, where 4 is the flag for
+	/// suspending and 8 would have been the one for idling.
+	fn desktop() -> Option<Connection> {
+		let conn = Connection::session().ok()?;
+		let (name, path, interface) = SERVICES[1];
+		let power = Proxy::new(&conn, name, path, interface).and_then(|proxy| proxy.call::<_, _, u32>("Inhibit", &(WHO, SERVING)));
+		let session = Proxy::new(&conn, "org.gnome.SessionManager", "/org/gnome/SessionManager", "org.gnome.SessionManager")
+			.and_then(|proxy| proxy.call::<_, _, u32>("Inhibit", &("com.ventic.app", 0u32, SERVING, 4u32)));
+		(power.is_ok() || session.is_ok()).then_some(conn)
+	}
+
+	/// And for a desktop that is a window manager and an idle daemon, which has
+	/// neither: hypridle and logind's own idle action both go by this.
+	fn logind() -> Option<OwnedFd> {
+		let conn = Connection::system().ok()?;
+		let proxy = Proxy::new(&conn, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager").ok()?;
+		proxy.call("Inhibit", &("idle", WHO, SERVING, "block")).ok()
+	}
+
+	/// logind keeps a list anyone can read, so this one can be seen to be taken
+	/// and to be gone again. Skipped where there is no logind to ask.
+	#[test]
+	fn the_machine_is_held_and_let_go() {
+		let listed = || {
+			let out = std::process::Command::new("systemd-inhibit").args(["--list", "--no-pager"]).output().ok()?;
+			out.status.success().then(|| String::from_utf8_lossy(&out.stdout).matches(SERVING).count())
+		};
+		let Some(before) = listed() else { return };
+		if logind().is_none() {
+			return;
+		}
+		set(What::Machine, true);
+		assert_eq!(listed(), Some(before + 1));
+		// Asked again by the next cast, which is still one.
+		set(What::Machine, true);
+		assert_eq!(listed(), Some(before + 1));
+		set(What::Machine, false);
+		assert_eq!(listed(), Some(before));
+	}
+
+	fn screen(on: bool) {
 		let Ok(mut held) = HELD.lock() else {
 			return;
 		};
@@ -135,6 +220,8 @@ mod platform {
 
 	use objc2_foundation::NSString;
 
+	use super::What;
+
 	type IOPMAssertionID = u32;
 	type CFStringRef = *const c_void;
 
@@ -145,6 +232,10 @@ mod platform {
 	/// takes. It covers system sleep too: a Mac whose display is held awake does
 	/// not idle-suspend underneath it.
 	const PREVENT_DISPLAY_SLEEP: &str = "PreventUserIdleDisplaySleep";
+
+	/// `kIOPMAssertionTypePreventUserIdleSystemSleep`, `caffeinate -i`: the
+	/// display may go, the machine may not.
+	const PREVENT_SYSTEM_SLEEP: &str = "PreventUserIdleSystemSleep";
 
 	/// Shown against the app in `pmset -g assertions`, which is where anyone
 	/// wondering why their Mac won't sleep is told to look.
@@ -161,10 +252,15 @@ mod platform {
 		fn IOPMAssertionRelease(id: IOPMAssertionID) -> i32;
 	}
 
-	static HELD: Mutex<Option<IOPMAssertionID>> = Mutex::new(None);
+	static SCREEN: Mutex<Option<IOPMAssertionID>> = Mutex::new(None);
+	static MACHINE: Mutex<Option<IOPMAssertionID>> = Mutex::new(None);
 
-	pub fn set(on: bool) {
-		let Ok(mut held) = HELD.lock() else {
+	pub fn set(what: What, on: bool) {
+		let (slot, kind) = match what {
+			What::Screen => (&SCREEN, PREVENT_DISPLAY_SLEEP),
+			What::Machine => (&MACHINE, PREVENT_SYSTEM_SLEEP),
+		};
+		let Ok(mut held) = slot.lock() else {
 			return;
 		};
 
@@ -180,7 +276,7 @@ mod platform {
 		// same object (toll-free bridged), so an NSString *is* a CFStringRef and
 		// nothing needs converting. Both stay alive for the length of the call,
 		// which is all IOPMAssertionCreateWithName needs — it copies them.
-		let kind = NSString::from_str(PREVENT_DISPLAY_SLEEP);
+		let kind = NSString::from_str(kind);
 		let why = NSString::from_str(WHY);
 		let mut id: IOPMAssertionID = 0;
 		let result = unsafe {
@@ -200,9 +296,51 @@ mod platform {
 }
 
 // ----------------------------------------------------------------------------
-// Windows, Android — both already covered; see the module doc.
+// Windows — the machine only; the screen is mpv's (see the module doc)
 // ----------------------------------------------------------------------------
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(target_os = "windows")]
 mod platform {
-	pub fn set(_on: bool) {}
+	use std::sync::mpsc::{channel, Sender};
+	use std::sync::Mutex;
+
+	use super::What;
+
+	const ES_SYSTEM_REQUIRED: u32 = 0x0000_0001;
+	const ES_CONTINUOUS: u32 = 0x8000_0000;
+
+	#[link(name = "kernel32")]
+	extern "system" {
+		fn SetThreadExecutionState(flags: u32) -> u32;
+	}
+
+	/// The request lasts as long as the thread that made it, so it is given one,
+	/// and dropping this is what ends it.
+	static HELD: Mutex<Option<Sender<()>>> = Mutex::new(None);
+
+	pub fn set(what: What, on: bool) {
+		if what == What::Screen {
+			return;
+		}
+		let Ok(mut held) = HELD.lock() else {
+			return;
+		};
+		*held = on.then(|| {
+			let (hold, held) = channel::<()>();
+			std::thread::spawn(move || {
+				unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) };
+				// Nothing is ever sent: this returns when the other end is dropped.
+				let _ = held.recv();
+				unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
+			});
+			hold
+		});
+	}
+}
+
+// ----------------------------------------------------------------------------
+// Android — both already covered; see the module doc.
+// ----------------------------------------------------------------------------
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+mod platform {
+	pub fn set(_what: super::What, _on: bool) {}
 }

@@ -33,9 +33,11 @@ const ACTIONABLE = 'a[href], button, input, select, textarea'
 /**
  * Dialogs, menus and selects own the screen while they're up. Tooltips are
  * overlays too but they open on focus, so counting them would trap the d-pad on
- * whichever button it just landed on.
+ * whichever button it just landed on. So is a snackbar, which holds nothing to
+ * land on at all: for as long as one was up, the arrows did nothing and BACK
+ * went on closing it.
  */
-const MODAL = '.v-overlay--active:not(.v-tooltip)'
+const MODAL = '.v-overlay--active:not(.v-tooltip, .v-snackbar)'
 
 /** A sidebar — the app's, the television's rail, or a section list like Settings' — which sits beside the page. */
 const DRAWER = '.v-navigation-drawer, [data-dpad-drawer]'

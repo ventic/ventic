@@ -103,7 +103,7 @@ const credits = computed(() => profiles.current.kids ? allowedSlice.value : slic
           <div v-if="person" class="media-hero-body">
             <dl v-if="facts.length" class="grid grid-cols-1 gap-x-6 gap-y-1 text-body-small sm:grid-cols-2 lg:max-w-2xl">
               <div v-for="row in facts" :key="row.label" class="flex gap-2">
-                <dt class="w-20 shrink-0 opacity-50">
+                <dt class="w-20 shrink-0 opacity-60">
                   {{ row.label }}
                 </dt>
                 <dd class="truncate opacity-85">
@@ -120,6 +120,7 @@ const credits = computed(() => profiles.current.kids ? allowedSlice.value : slic
             <p
               v-if="person.biography"
               ref="bio"
+              dir="auto"
               class="max-w-3xl text-body-medium opacity-85"
               :class="expanded ? 'whitespace-pre-line' : 'line-clamp-6'"
             >

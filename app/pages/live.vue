@@ -114,6 +114,14 @@ useEventListener(scroller, 'scroll', () => {
 })
 onActivated(() => scroller.value?.scrollTo({ top: at }))
 
+// What channel up and down step through in the player: this list, filtered and
+// ordered as it was when a card was pressed. A copy taken on the way out rather
+// than the computed itself, because starring a channel from the player moves it
+// to the top, and the next press would then go on from there.
+onBeforeRouteLeave(() => {
+  ui.lineup = matches.value
+})
+
 const failure = computed(() => error.value ? String(error.value.message ?? error.value) : '')
 </script>
 
@@ -133,9 +141,8 @@ const failure = computed(() => error.value ? String(error.value.message ?? error
           clearable
           class="w-52 shrink-0"
         />
-        <v-btn icon variant="text" density="comfortable" :loading="pending" @click="reload()">
+        <v-btn v-tooltip="$t('Reload playlists')" icon variant="text" density="comfortable" :loading="pending" @click="reload()">
           <v-icon :icon="mdiRefresh" />
-          <v-tooltip activator="parent" :text="$t('Reload playlists')" />
         </v-btn>
       </template>
     </options-bar>
@@ -183,8 +190,8 @@ const failure = computed(() => error.value ? String(error.value.message ?? error
             <span class="text-body-medium opacity-70">{{ $t('No channel matches that.') }}</span>
           </template>
 
-          <span v-else-if="visible.length >= matches.length" class="text-body-small opacity-45">
-            {{ $t('{count} channels', { count: matches.length }) }}
+          <span v-else-if="visible.length >= matches.length" class="text-body-small opacity-60">
+            {{ $t('{count} channel | {count} channels', { count: matches.length }) }}
           </span>
         </div>
       </template>

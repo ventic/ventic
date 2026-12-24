@@ -533,6 +533,9 @@ pub fn player_start(
 		.arg("--osd-level=0")
 		.arg("--no-input-default-bindings")
 		.arg("--hwdec=auto-safe")
+		// An output that won't open would otherwise end the film's sound for good —
+		// see the same argument in player.rs.
+		.arg("--audio-fallback-to-null=yes")
 		// The source is always a local librqbit URL, so mpv's youtube-dl hook can
 		// only ever fail (it spawns yt-dlp three times and logs errors).
 		.arg("--no-ytdl")

@@ -1,9 +1,10 @@
 # librqbit, with Ventic's patch
 
 This is librqbit 9.0.0-rc.0 as crates.io ships it, minus its web UI and its
-packaging files, plus one change: a torrent can be **streamed** instead of
+packaging files, plus two changes: a torrent can be **streamed** instead of
 downloaded — and one downloaded while it is watched fetches what is on screen
-first. Cargo takes it from here through `[patch.crates-io]` in
+first — and a session behind a **proxy** sends nothing round it. Cargo takes it
+from here through `[patch.crates-io]` in
 `src-tauri/Cargo.toml`, and `../librqbit.patch` is the whole diff — read that
 rather than this folder.
 
@@ -57,7 +58,22 @@ Every change is marked `ventic:` in the source.
   the API didn't pass through. A stream is added paused and started once its
   window is on; in between it would download the whole film at full speed.
 
-`src-tauri/src/buffer.rs` is the only caller. Its `stream_window` test
+- **Nothing round a proxy.** Four things, all of them only with
+  `ConnectionOptions::proxy_url` set. UDP trackers are asked over HTTP on the
+  same port (`over_http` in `session.rs`), because the UDP client would announce
+  from this machine's own address. Tracker names are looked up by the proxy
+  (`socks5h`), not here first. The proxy itself is reached through
+  `bind_device_name`, which the stock connector forgets, so a kill switch still
+  holds with a proxy set (`SocksProxyConfig::reach`; one on loopback is left
+  out). And a login is decoded out of the URL before it is sent. The DHT, the
+  listen port and local discovery are options a caller can already leave off, and
+  `src-tauri/src/proxy.rs` does; `cargo test --lib proxy` holds all of it.
+- **A lookup ends with its session** (`until_stopped` in `session.rs`). A magnet
+  is looked up inside the HTTP request that asked, and `Session::stop` didn't
+  reach that: it went on asking from the old session's address after the engine
+  had restarted behind a proxy, or tied to a VPN.
+
+For the stream, `src-tauri/src/buffer.rs` is the only caller. Its `stream_window` test
 (`cargo test --lib buffer`) runs all of the above end to end over loopback, a
 seeder and a streaming leecher, in under a second; `watched_file_first` beside
 it holds the file order, on a two-file pack slowed to a trickle so the order
@@ -74,6 +90,7 @@ can be seen.
    for. `Cargo.toml` is part of the patch twice over: the `libc` dependency, and
    every librqbit-* sibling pinned with `=` — the `[patch]` holds librqbit
    itself still, so a caret would let `cargo update` move those alone.
-3. Bump the version in `src-tauri/Cargo.toml` and run `cargo test --lib buffer`.
+3. Bump the version in `src-tauri/Cargo.toml` and run `cargo test --lib buffer`
+   and `cargo test --lib proxy`.
 4. Regenerate the patch, with the pristine copy as `a/` and this folder as `b/`:
    `diff -ruN -x VENTIC.md a b > ../librqbit.patch`.

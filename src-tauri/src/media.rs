@@ -41,9 +41,12 @@ pub struct NowPlaying {
 	pub position: f64,
 	/// Seconds, 0 while unknown.
 	pub duration: f64,
-	/// There is a next episode to go to.
+	/// There is a next episode, or channel, to go to.
 	#[serde(default)]
 	pub can_next: bool,
+	/// The same the other way, which only a channel has.
+	#[serde(default)]
+	pub can_previous: bool,
 }
 
 /// What the desktop asked for. `seek` is relative and `to` absolute, both in
@@ -57,6 +60,7 @@ pub enum Command {
 	Toggle,
 	Stop,
 	Next,
+	Previous,
 	Seek { by: f64 },
 	To { at: f64 },
 	Raise,
@@ -87,14 +91,7 @@ fn send(app: &AppHandle, command: Command) {
 	if command == Command::Raise {
 		// A phone has no window to raise, and no `unminimize` to do it with.
 		#[cfg(desktop)]
-		{
-			use tauri::Manager;
-			if let Some(window) = app.webview_windows().into_values().next() {
-				let _ = window.show();
-				let _ = window.unminimize();
-				let _ = window.set_focus();
-			}
-		}
+		crate::show_window(app);
 		return;
 	}
 	let _ = app.emit("media://command", command);
@@ -185,6 +182,9 @@ mod platform {
 			}
 			if before.can_next != after.can_next {
 				let _ = player.can_go_next_changed(&emitter).await;
+			}
+			if before.can_previous != after.can_previous {
+				let _ = player.can_go_previous_changed(&emitter).await;
 			}
 			// A jump the clock can't account for is a seek, and a widget showing
 			// a progress bar only learns of one from this signal — Position is a
@@ -291,7 +291,11 @@ mod platform {
 			}
 		}
 
-		fn previous(&self) {}
+		fn previous(&self) {
+			if self.now.can_previous {
+				(self.sink)(Command::Previous);
+			}
+		}
 
 		/// Microseconds, either way.
 		fn seek(&self, offset: i64) {
@@ -378,7 +382,7 @@ mod platform {
 
 		#[zbus(property)]
 		fn can_go_previous(&self) -> bool {
-			false
+			self.now.can_previous
 		}
 
 		#[zbus(property)]
@@ -436,6 +440,7 @@ mod tests {
 			position,
 			duration: 2880.0,
 			can_next: true,
+			can_previous: false,
 		}
 	}
 
@@ -468,6 +473,8 @@ mod tests {
 		let _: () = player.call("SetPosition", &(ObjectPath::try_from(TRACK).unwrap(), 90_000_000i64)).unwrap();
 		let _: () = player.call("SetPosition", &(ObjectPath::try_from("/org/other/track").unwrap(), 5_000_000i64)).unwrap();
 		let _: () = player.call("Next", &()).unwrap();
+		// Nothing before an episode, so nothing is heard of this one.
+		let _: () = player.call("Previous", &()).unwrap();
 		let _: () = root.call("Raise", &()).unwrap();
 		assert_eq!(
 			*heard.lock().unwrap(),

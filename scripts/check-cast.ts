@@ -2,13 +2,14 @@
 //
 // Casting is one small piece of logic surrounded by seams no compiler sees: a
 // port number written in Rust, TypeScript and Kotlin; a localStorage key that
-// must never leave in a backup; a `release()` call that must not run. The piece
+// must never leave in a backup; a film that must not be let go. The piece
 // of logic is the URL rewrite — get that wrong and the receiving device is sent
 // its *own* loopback address, which resolves happily and plays nothing.
 import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
 import process from 'node:process'
-import { cannotDecode, CAST_PORT, castRoute, castUrl, MIRROR_PORT, mirrored, mirrorParts, newCode, setupUrl, setupValue, subnet } from '../app/utils/cast'
+import { cannotDecode, CAST_PORT, castRoute, castUrl, MIRROR_PORT, mirrored, mirrorParts, newCode, setupUrl, setupValue, stopCast, subnet } from '../app/utils/cast'
+import { castToTelevision, clock, describeFilm, extension, FEATURES, findTelevisions, mimeFor, readClock, readDescription, readFormats, readTelevision, subRip, televisionStatus, xmlText } from '../app/utils/dlna'
 import { ENGINE } from '../app/utils/torrents'
 import './i18n-stub'
 
@@ -357,11 +358,13 @@ assert.ok(
 )
 
 // The torrent the other device is reading from must not be paused on the way
-// out of the player — `release()` does exactly that.
-assert.ok(
-  /if \(!castTo\.value\)[\t\v\f\r \xA0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]*\n\s*downloads\.release\(\)/.test(watch),
-  'leaving the player while casting must not pause the torrent being served',
-)
+// out of the player, nor by the next film played here. The downloads store has
+// that (check-downloads drives it), as long as it is told of every cast and of
+// the end of every one.
+assert.ok(/function handOver[^}]*downloads\.lend\(\)/.test(watch), 'a film handed over is lent')
+for (const screen of ['app/pages/watch.vue', 'app/pages/settings/network.vue', 'app/stores/television.ts'])
+  assert.ok(/downloads\.giveBack\(\)/.test(read(screen)), `${screen} ends a cast, so it gives the film back`)
+assert.ok(/cast:\/\/progress[^}]*\}\) => \{\s*useDownloadsStore\(\)\.stillLent\(\)/.test(read('app/plugins/cast.client.ts')), 'a device still reporting is still watching')
 
 // Stop has to reach the other device. Without the route and the listener, the
 // film carries on there until the mirror it was reading from goes down, and
@@ -472,6 +475,7 @@ assert.match(
   'the mirror serves the file castUrl points at',
 )
 const utils = read('app/utils/cast.ts')
+assert.equal(utils.match(/await tauriFetch\(/g)?.length, utils.match(/await tauriFetch\(.*\{\n\s*\.\.\.DIRECT,/g)?.length, 'nothing said to another device follows it anywhere else: the engine takes orders from this machine')
 assert.match(utils, /'cast_share', \{ enable, file:/, 'shareEngine tells the mirror which file')
 assert.match(button, /castFilm\(target, props\.src, /, 'and the cast button hands it what is playing')
 
@@ -524,6 +528,206 @@ assert.match(watch, /route\.query\.cast \? settings\.castTarget : null[\s\S]{0,1
 const http = readFileSync(new URL(import.meta.resolve('@tauri-apps/plugin-http')), 'utf8')
 assert.match(http, /fetch_cancel', \{ rid \}\)\.catch\(/, 'plugin-http swallows a late abort')
 assert.match(http, /fetch_cancel_body', \{\s*rid: responseRid\s*\}\)\.catch\(/, 'and a late drop of the body')
+
+// --- A television with no Ventic on it ----------------------------------------
+// A set made of a few strings (utils/dlna.ts does the talking), built from what
+// real ones get wrong: the prefix on every element, the address with a path of
+// its own, the sound-only speaker that says yes to the same question.
+
+function description(services: string, extra = '') {
+  return `<?xml version="1.0"?>
+<root xmlns="urn:schemas-upnp-org:device-1-0">${extra}<device>
+<deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType>
+<friendlyName>Mum &amp; Dad&#39;s TV</friendlyName><UDN>uuid:tv-1</UDN>
+<serviceList>${services}</serviceList></device></root>`
+}
+const service = (name: string, control: string) => `<service><serviceType>urn:schemas-upnp-org:service:${name}:1</serviceType><SCPDURL>/x.xml</SCPDURL><controlURL>${control}</controlURL></service>`
+
+const LOCATION = 'http://192.168.1.20:7676/desc/dmr.xml'
+const set = readDescription(description(service('RenderingControl', '/rc') + service('AVTransport', '/av?x=1&amp;y=2') + service('ConnectionManager', 'cm')), LOCATION)
+assert.deepEqual(set, {
+  name: 'Mum & Dad\'s TV',
+  address: '192.168.1.20',
+  tv: { udn: 'uuid:tv-1', control: 'http://192.168.1.20:7676/av?x=1&y=2', formats: 'http://192.168.1.20:7676/desc/cm' },
+})
+assert.equal(readDescription(description(service('ContentDirectory', '/cd')), LOCATION), null, 'a media server is not a player')
+assert.equal(
+  readDescription(description(service('AVTransport', 'http://10.0.0.1/av')), LOCATION),
+  null,
+  'a device may only ever send us to itself',
+)
+assert.equal(readDescription(description(service('AVTransport', '/av'), '<URLBase>http://192.168.1.20:9197/</URLBase>'), LOCATION)?.tv?.control, 'http://192.168.1.20:9197/av')
+
+const listed = readFormats('<u:GetProtocolInfoResponse><Sink>http-get:*:video/mp4:DLNA.ORG_PN=AVC_MP4_HP_HD_AAC;DLNA.ORG_OP=01,http-get:*:video/x-mkv:*,rtsp-rtp-udp:*:video/x-asf:*</Sink></u:GetProtocolInfoResponse>')
+assert.deepEqual([...listed], ['video/mp4', 'video/x-mkv'])
+assert.equal(mimeFor('mkv', listed), 'video/x-mkv', 'the name this set has for it')
+assert.equal(mimeFor('mkv', new Set()), 'video/x-matroska', 'and the usual one for a set that won\'t say')
+assert.equal(extension('Show.S01E02.1080p.WEB-DL.mkv'), 'mkv')
+assert.equal(extension('00001.M2TS'), 'ts')
+assert.equal(extension('Some.Film.2024.x264-GROUP'), 'mkv', 'the end of a release name is not an extension')
+
+assert.equal(clock(4215.9), '01:10:15')
+assert.equal(readClock('1:10:15.500'), 4215.5)
+assert.equal(readClock('NOT_IMPLEMENTED'), 0)
+
+// The timing here goes into the file, because nothing at the other end takes one.
+const lines = '1\n00:00:01,000 --> 00:00:02,000\n[door creaks]\n\n2\n00:00:10,000 --> 00:00:12,500\n<i>Run.</i>\nNow!\n'
+assert.equal(
+  subRip({ file: { lang: 'en', text: lines }, delay: 1.5, speed: 2, hideCaptions: true }),
+  '1\r\n00:00:21,500 --> 00:00:26,500\r\nRun.\r\nNow!\r\n',
+)
+assert.equal(subRip({ file: { lang: 'en', text: lines }, delay: -5 }).match(/-->/g)?.length, 1, 'a line that is over before the film starts')
+assert.equal(subRip({ off: true }), '')
+assert.equal(subRip({ track: { lang: 'en' } }), '', 'a track inside the film is the set\'s own to offer')
+
+const told = describeFilm({ url: 'http://a/f.mkv', mime: 'video/x-mkv', title: 'Tom & <Jerry>', size: 9, duration: 61, subtitle: 'http://a/f.srt' })
+assert.ok(told.includes('<dc:title>Tom &amp; &lt;Jerry&gt;</dc:title>'))
+assert.ok(told.includes(`protocolInfo="http-get:*:video/x-mkv:${FEATURES}" size="9" duration="00:01:01.000"`))
+assert.equal(told.match(/http:\/\/a\/f\.srt/g)?.length, 4, 'every maker reads the subtitles from somewhere else')
+assert.ok(!describeFilm({ url: 'u', mime: 'm', title: 't' }).includes('srt'))
+const dlna = read('src-tauri/src/dlna.rs')
+// plugins/cast.client.ts starts the app on utils/cast.ts, whoever has a set to cast to.
+assert.ok(!/^import (?!type).*'\.\/dlna'/m.test(read('app/utils/cast.ts')), 'utils/cast.ts fetches utils/dlna.ts when a set is picked, not at launch')
+// A film handed over closes the player, and the player was what kept this machine
+// from going to sleep: it did, an hour in, and the other screen stopped.
+assert.match(rust, /awake::serving\(true\);\s*Ok\(Some/, 'serving a film holds the machine awake')
+assert.match(rust, /if !enable \{[^}]*awake::serving\(false\)/, 'and lets it go with the mirror')
+assert.ok(dlna.includes(`"${FEATURES}"`), 'what the television is told and the headers it then gets have to agree')
+
+/** The set itself: it does as real ones do with orders in the wrong state. */
+function television(behaviour: { refuses?: number, broken?: boolean, slow?: number } = {}) {
+  const orders: string[] = []
+  const now = { state: 'NO_MEDIA_PRESENT', uri: '', meta: '', at: '00:00:00', asked: 0, open: 0 }
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(req) {
+      const path = new URL(req.url).pathname
+      if (path === '/dmr.xml')
+        return new Response(description(service('AVTransport', '/av') + service('ConnectionManager', '/cm')))
+      const action = /#(\w+)"$/.exec(req.headers.get('soapaction') ?? '')![1]!
+      const body = await req.text()
+      const reply = (inside = '') => new Response(`<s:Envelope><s:Body><u:${action}Response>${inside}</u:${action}Response></s:Body></s:Envelope>`)
+      const fault = (code: number) => new Response(`<s:Fault><detail><UPnPError><errorCode>${code}</errorCode><errorDescription>no</errorDescription></UPnPError></detail></s:Fault>`, { status: 500 })
+      if (path === '/cm')
+        return reply('<Sink>http-get:*:video/x-mkv:*</Sink>')
+      if (!action.startsWith('Get'))
+        orders.push(action)
+      switch (action) {
+        case 'Stop':
+          return now.uri ? reply() : fault(701)
+        case 'SetAVTransportURI':
+          if (behaviour.refuses)
+            return fault(behaviour.refuses)
+          now.uri = xmlText(body, 'CurrentURI')
+          now.meta = xmlText(body, 'CurrentURIMetaData')
+          now.state = 'STOPPED'
+          return reply()
+        case 'Play':
+          now.state = behaviour.broken ? 'STOPPED' : 'TRANSITIONING'
+          return reply()
+        case 'Seek':
+          // Refused at first, then taken with a yes and forgotten: both are real.
+          if (++now.asked < 2)
+            return fault(710)
+          if (now.asked > 2)
+            now.at = xmlText(body, 'Target')
+          return reply()
+        case 'GetTransportInfo': {
+          const { state } = now
+          if (state === 'TRANSITIONING')
+            now.state = 'PLAYING'
+          return reply(`<CurrentTransportState>${state}</CurrentTransportState><CurrentTransportStatus>${behaviour.broken && now.uri ? 'ERROR_OCCURRED' : 'OK'}</CurrentTransportStatus>`)
+        }
+        case 'GetPositionInfo':
+          // Playing, it says, with nothing open yet.
+          return reply(`<TrackDuration>${++now.open > 3 ? '1:30:00' : '0:00:00'}</TrackDuration><RelTime>${now.at}</RelTime>`)
+        default:
+          return reply()
+      }
+    },
+  })
+  return { server, orders, now, location: `http://127.0.0.1:${server.port}/dmr.xml` }
+}
+
+// Rust's half, as the page sees it. Each command is one lib.rs registers.
+const lib = read('src-tauri/src/lib.rs')
+let film: Record<string, any> | null = null
+let shared: { code: string, file: string | null } | null = null
+let asked = true
+let searches: string[][] = []
+const rustSide: Record<string, (args: any) => unknown> = {
+  cast_share: ({ enable, file, code }) => {
+    shared = enable ? { code, file } : null
+    return enable ? 'http://192.168.1.5:3231' : null
+  },
+  cast_firewall_hint: () => 'sudo ufw allow 3231',
+  dlna_film: args => (film = args.film),
+  dlna_asked: () => asked,
+  dlna_search: () => searches.shift() ?? [],
+  dlna_request: async ({ url, action, body }) => {
+    const res = await fetch(url, body ? { method: 'POST', body, headers: { soapaction: `"${action}"` } } : {})
+    return { status: res.status, body: await res.text() }
+  },
+}
+for (const name of Object.keys(rustSide))
+  assert.ok(lib.includes(`::${name},`), `${name} is a command lib.rs has to register`)
+Object.assign(globalThis, { window: globalThis, __TAURI_INTERNALS__: { invoke: async (name: string, args: unknown) => rustSide[name]!(args) } })
+
+const good = television()
+const device = (await readTelevision(good.location))!
+assert.equal(device.name, 'Mum & Dad\'s TV')
+const episode = { kind: 'tv', id: '1', season: 1, episode: 2, title: 'Some Show', position: 1215.4, duration: 5400, subtitle: { file: { lang: 'en', text: lines } } }
+
+assert.equal(await castToTelevision(device, 'https://host.invalid/dl/Some%20Show.mkv?token=x', episode, 5), null)
+assert.equal(good.now.uri, `http://192.168.1.5:3231/upnp/tv/${film!.key}/film.mkv`, 'served from here: a set may not manage an https link by itself')
+assert.equal(film!.link, 'https://host.invalid/dl/Some%20Show.mkv?token=x')
+assert.equal(film!.mime, 'video/x-mkv', 'the name the set listed')
+assert.ok(film!.subtitle.includes('Run.'))
+assert.ok(good.now.meta.includes(`http://192.168.1.5:3231/upnp/tv/${film!.key}/film.srt`))
+assert.equal(good.now.at, '00:20:15', 'and it picks up where this device had got to')
+assert.deepEqual(good.orders, ['Stop', 'SetAVTransportURI', 'Play', 'Seek', 'Seek', 'Seek'], 'asked until it is there, and no more once it is')
+// An empty code would let anything on the network post "play me the next episode".
+assert.ok(shared!.code.length >= 12, 'the mirror asks for a code nobody was given')
+assert.deepEqual(await televisionStatus(device.tv!), { state: 'PLAYING', failed: false, position: 1215, duration: 5400 })
+
+// A film off this disk goes by its path to the mirror, and nowhere else.
+assert.equal(await castToTelevision(device, '/home/someone/Films/thing.avi', { ...episode, position: 0, subtitle: undefined }, 5), null)
+assert.equal(shared!.file, '/home/someone/Films/thing.avi')
+assert.ok(good.now.uri.endsWith('/film.avi') && !JSON.stringify(film).includes('someone'))
+assert.equal(film!.subtitle, null)
+
+// It never came for the film: that is a firewall here, and there is a line for
+// it. It came and gave up: that is the film.
+const picky = television({ refuses: 714 })
+const other = (await readTelevision(picky.location))!
+assert.match((await castToTelevision(other, link, episode, 5))!.message, /can't play this file/)
+asked = false
+assert.equal((await castToTelevision(other, link, episode, 5))!.command, 'sudo ufw allow 3231')
+// And one that says it is playing regardless, as plenty do the moment they are told to.
+assert.equal((await castToTelevision(device, link, episode, 1))!.command, 'sudo ufw allow 3231')
+assert.equal(good.orders.at(-1), 'Stop', 'or it would start by itself once it gets through')
+asked = true
+const broken = television({ broken: true })
+assert.match((await castToTelevision((await readTelevision(broken.location))!, link, episode, 5))!.message, /can't play this file/)
+
+// Switched off and on again, it answers somewhere else. Same set, new port.
+const moved = { ...device, tv: { ...device.tv!, control: 'http://127.0.0.1:9/av' } }
+searches = [[good.location]]
+assert.equal(await castToTelevision(moved, link, episode, 5), null)
+assert.equal(moved.tv.control, device.tv!.control, 'and it is remembered where it was found')
+
+// Found twice over two rounds, listed once.
+searches = [[good.location], [good.location, picky.location]]
+const seen: string[] = []
+await findTelevisions(tv => seen.push(tv.address))
+assert.equal(seen.length, 2)
+
+assert.equal(await stopCast({ ...device, code: '' }), null)
+assert.equal(good.orders.at(-1), 'Stop')
+assert.equal(shared, null, 'and the film comes off the network with it')
+for (const { server } of [good, picky, broken])
+  server.stop(true)
 
 console.log('cast: ok')
 process.exit(0)

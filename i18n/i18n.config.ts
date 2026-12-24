@@ -9,12 +9,22 @@
  * plain loader function is what `loadVueI18nOptions` wanted either way.
  */
 import type { Locale, VueMessageType } from 'vue-i18n'
-import { defaultLocale } from './i18n.locales.json'
+import { markRaw } from 'vue'
+import { defaultLocale, locales } from './i18n.locales.json'
+import { pluralRules } from './plurals'
 
 const TODO = 'TODO_TRANSLATION: '
 
 export default () => ({
   legacy: false,
+  /**
+   * Where each catalog lands when it is loaded. @nuxtjs/i18n would put an empty
+   * object here itself; these are ones Vue doesn't watch. A catalog is a
+   * thousand sentences that never change, and copied into a watched object they
+   * go through a proxy one by one, twice over for anyone not reading English —
+   * 4% of a cold start — and are then tracked key by key by every `$t`.
+   */
+  messages: Object.fromEntries(locales.map(({ code }) => [code, markRaw({})])),
   /**
    * Vuetify ships translations for 39 of the 72 languages and this app for
    * however many have been through a translation pass — the rest of both resolve
@@ -27,6 +37,8 @@ export default () => ({
   // Puts `$t` in every template, so a component needs no `useI18n()` line to
   // translate a string — see app/utils/i18n.ts for the script-side half.
   globalInjection: true,
+  /** Which form of a counted phrase a number takes - see plurals.ts. */
+  pluralRules,
   /**
    * The literal key first, a dotted path only if that misses.
    *

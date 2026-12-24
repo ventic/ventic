@@ -3,6 +3,7 @@ import { mdiCast, mdiRefresh, mdiStop } from '@mdi/js'
 
 const settings = useSettingsStore()
 const downloads = useDownloadsStore()
+const television = useTelevisionStore()
 
 /**
  * Casting is two unrelated switches that happen to share a screen: whether this
@@ -40,12 +41,11 @@ const stopped = ref('')
  * leave the film, then stop serving it.
  */
 async function stopSharing() {
+  television.forget()
   const problem = await stopCast(settings.castTarget)
   stopped.value = problem?.message ?? ''
   sharing.value = false
-  // The film was left focused so it would keep feeding the other device — see
-  // `onBeforeUnmount` in pages/watch.vue. This is where that is handed back.
-  await downloads.release()
+  await downloads.giveBack()
 }
 
 /**
@@ -118,6 +118,65 @@ async function bindTo(name: string | null) {
   }
   await readVpn()
 }
+
+/**
+ * The SOCKS5 proxy torrents go through (src-tauri/src/proxy.rs) — `undefined`
+ * in a browser, which has no engine to send anywhere. The fields are a draft:
+ * the engine starts over with every change, so nothing is saved a letter at a
+ * time.
+ */
+const proxy = ref<EngineProxy | null>()
+const draft = reactive<EngineProxy>({ address: '', username: '', password: '' })
+const showProxyPassword = ref(false)
+/** Why it wasn't saved. */
+const proxyError = ref('')
+/** Why nothing gets through the one that is. */
+const proxyProblem = ref('')
+const proxyChecked = ref(false)
+
+const PROXY_PROBLEMS: Record<string, () => string> = {
+  address: () => $t('Write the address as host:port. Only SOCKS5 proxies work here.'),
+  scheme: () => $t('Write the address as host:port. Only SOCKS5 proxies work here.'),
+  login: () => $t('A username needs a password with it.'),
+}
+/** The same for one that is set, and so has torrents waiting behind it. */
+const PROXY_DOWN: Record<string, () => string> = {
+  unreachable: () => $t('{address} isn\'t answering, so torrents are stopped. They carry on when it does.', { address: proxy.value!.address }),
+  login: () => $t('The proxy refused this username and password, so torrents are stopped.'),
+  socks: () => $t('What answers at {address} is not a SOCKS5 proxy, so torrents are stopped.', { address: proxy.value!.address }),
+}
+
+async function readProxy() {
+  proxy.value = await engineProxy()
+  if (proxy.value)
+    Object.assign(draft, proxy.value)
+  await checkProxy()
+}
+onMounted(readProxy)
+
+async function checkProxy() {
+  if (!proxy.value)
+    return
+  const problem = await checkEngineProxy()
+  proxyProblem.value = problem && (PROXY_DOWN[problem]?.() ?? problem)
+  proxyChecked.value = true
+}
+// One that is down is one somebody here is busy bringing up.
+useIntervalFn(() => proxyProblem.value && checkProxy(), 5000)
+
+async function saveProxy(next: EngineProxy | null) {
+  proxyError.value = ''
+  try {
+    await setEngineProxy(next)
+  }
+  catch (e) {
+    proxyError.value = PROXY_PROBLEMS[String(e)]?.() ?? String(e)
+    return
+  }
+  proxyProblem.value = ''
+  proxyChecked.value = false
+  await readProxy()
+}
 </script>
 
 <template>
@@ -176,6 +235,86 @@ async function bindTo(name: string | null) {
         : $t('Windows can\'t tie torrents to one connection. Most VPN apps have a kill switch of their own that does the same job — turn that on.')"
       :keywords="$t('kill switch, leak, privacy, tunnel, network interface, WireGuard, OpenVPN, bind')"
     />
+
+    <!-- Every platform with an engine, Windows and Android included: this needs
+         nothing from the system, where tying to an interface does. -->
+    <settings-section
+      v-if="proxy !== undefined"
+      :title="$t('Proxy')"
+      :hint="$t('Send torrents through a SOCKS5 proxy, so the people you share with and the trackers see its address instead of yours. If it stops answering, torrents stop too.')"
+      :keywords="$t('SOCKS5, SOCKS, hide IP address, privacy, anonymous, tunnel')"
+    >
+      <tv-field :label="$t('Address')">
+        <v-text-field
+          v-model.trim="draft.address"
+          :label="$t('Address')"
+          placeholder="127.0.0.1:1080"
+          persistent-placeholder
+          density="comfortable"
+          variant="outlined"
+          hide-details
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+        />
+      </tv-field>
+
+      <div class="flex flex-wrap gap-3">
+        <tv-field :label="$t('Username')" class="min-w-56 flex-1">
+          <v-text-field
+            v-model="draft.username"
+            :label="$t('Username')"
+            density="comfortable"
+            variant="outlined"
+            hide-details
+            autocomplete="off"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+          />
+        </tv-field>
+        <tv-field :label="$t('Password')" class="min-w-56 flex-1">
+          <v-text-field
+            v-model="draft.password"
+            :label="$t('Password')"
+            :type="showProxyPassword ? 'text' : 'password'"
+            density="comfortable"
+            variant="outlined"
+            hide-details
+            autocomplete="off"
+          />
+        </tv-field>
+      </div>
+
+      <v-checkbox
+        v-model="showProxyPassword"
+        density="compact"
+        hide-details
+        :label="$t('Show password')"
+      />
+
+      <div class="flex flex-wrap gap-3">
+        <v-btn variant="tonal" color="primary" :disabled="!draft.address" @click="saveProxy({ ...draft })">
+          {{ $t('Use this proxy') }}
+        </v-btn>
+        <v-btn v-if="proxy" variant="text" @click="saveProxy(null)">
+          {{ $t('Turn off') }}
+        </v-btn>
+      </div>
+
+      <p v-if="proxyError" class="text-body-medium text-error">
+        {{ proxyError }}
+      </p>
+      <p v-else-if="proxy && proxyProblem" class="text-body-medium text-warning">
+        {{ proxyProblem }}
+      </p>
+      <p v-else-if="proxy && proxyChecked" class="text-body-medium">
+        {{ $t('Torrents go through {address}.', { address: proxy.address }) }}
+      </p>
+      <p class="text-body-small opacity-70">
+        {{ $t('Through a proxy nobody can connect to you, and some trackers can\'t be asked, so rarer titles may be slower or find nobody at all. Only torrent traffic uses it: searching sources, film details and subtitles use the normal connection.') }}
+      </p>
+    </settings-section>
 
     <settings-section
       v-if="canMeter"

@@ -95,13 +95,13 @@ function downloadSeason() {
           <div class="media-hero-body">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-small opacity-75">
               <span v-if="season?.air">{{ dateText(season.air) }}</span>
-              <span v-if="season?.episodes.length">{{ $t('{count} episodes', { count: season.episodes.length }) }}</span>
+              <span v-if="season?.episodes.length">{{ $t('{count} episode | {count} episodes', { count: season.episodes.length }) }}</span>
               <span v-if="show?.certification" class="rounded border border-outline-variant px-1.5 py-0.5 text-label-small">
                 {{ show.certification }}
               </span>
             </div>
 
-            <p v-if="season?.overview" class="max-w-3xl text-body-medium opacity-85">
+            <p v-if="season?.overview" dir="auto" class="max-w-3xl text-body-medium opacity-85">
               {{ season.overview }}
             </p>
 

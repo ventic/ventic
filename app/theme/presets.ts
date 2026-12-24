@@ -2,7 +2,7 @@
  * Every look the app ships, one entry each. This is the only file to touch to
  * add, remove or reorder a theme: the Vuetify palettes, the settings page's
  * grid and the order it lists them in are all derived from this table (see
- * ./themes), so an entry here is a theme everywhere.
+ * ./build), so an entry here is a theme everywhere.
  *
  * A theme is a *preset*, not only a palette — picking one lays down the whole
  * look it was drawn for, background included. Everything it names is written
@@ -60,8 +60,8 @@ export interface Preset {
   backdrop?: Backdrop
   /**
    * Recomputed from the user's own colour at runtime rather than fixed. Two
-   * such entries exist because Vuetify sizes its stylesheet from the themes it
-   * was built with and can't be handed a new one later.
+   * such entries, one dark and one light, and every colour anyone picks is one
+   * of them written over.
    */
   generated?: true
 }

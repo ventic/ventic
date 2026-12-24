@@ -337,6 +337,11 @@ pub fn player_start(
 		// mpv's `mouse-pos` to un-hide the controls in fullscreen.)
 		.arg("--input-vo-keyboard=no")
 		.arg("--hwdec=auto-safe")
+		// Without this, an output that won't open costs the film its sound for
+		// good: mpv drops the audio *track*, and nothing picks it up again when
+		// the headphones are back. This keeps the track playing into nothing, and
+		// the page asks for a real output until one answers (`current-ao`).
+		.arg("--audio-fallback-to-null=yes")
 		// The source is always a local librqbit URL, so mpv's youtube-dl hook can
 		// only ever fail (it spawns yt-dlp three times and logs errors).
 		.arg("--no-ytdl")
@@ -386,7 +391,12 @@ pub fn player_start(
 		}
 		Err(e) => {
 			embed.destroy();
-			Err(format!("failed to launch mpv (is it installed?): {e}"))
+			// Only Linux plays with an mpv of the system's own, and an AppImage
+			// brings nobody to install it: the page has a sentence for that one.
+			if e.kind() == std::io::ErrorKind::NotFound {
+				return Err("no-mpv".into());
+			}
+			Err(format!("failed to launch mpv: {e}"))
 		}
 	}
 }

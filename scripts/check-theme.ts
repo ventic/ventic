@@ -2,10 +2,13 @@
 // The point of these asserts is legibility — a derived colour pair that fails
 // WCAG AA is text nobody can read, on every screen in the app at once.
 import assert from 'node:assert'
-import { existsSync, readFileSync } from 'node:fs'
-import { contrast, fromHue, hueOf, luminance, mix, scheme, toRgb } from '../app/theme/palette'
+import { existsSync, globSync, readFileSync } from 'node:fs'
+import { plugin } from 'bun'
+import { themes } from '../app/theme/build'
+import { contrast, luminance, mix, toRgb } from '../app/theme/colour'
+import { fromHue, hueOf, scheme } from '../app/theme/palette'
 import { PRESET_LIST, PRESETS } from '../app/theme/presets'
-import { paintedTheme, themes } from '../app/theme/themes'
+import { applyTheme, isGenerated, paintedTheme, prepareTheme, REGISTERED, startTheme } from '../app/theme/themes'
 import { CSS_PRESETS, currentCss, hasPreset, withPreset } from '../app/utils/css-presets'
 import { lensMap } from '../app/utils/lens'
 import { backdropFor } from '../app/utils/tmdb'
@@ -159,6 +162,64 @@ assert.deepEqual(
 assert.deepEqual(paintedTheme({ ...MOCHA, themeFromArt: false }, { url: ART, colour: ORANGE }, MINE), { theme: 'mocha', source: MOCHA.source })
 // A light theme keeps its light: the two generated palettes are not interchangeable.
 assert.equal(paintedTheme({ ...MOCHA, theme: 'latte' }, { url: ART, colour: ORANGE }, MINE).theme, 'generatedLight')
+
+// --- What the app starts with ------------------------------------------------
+
+// Vuetify writes CSS for every theme it knows, at every launch and again at
+// every change of colour, so it knows the bases, the two that move and the one
+// in use. The rest are a file nuxt.config writes, stood in for here.
+plugin({
+  name: 'virtual-themes',
+  setup: build => void build.module('virtual:themes', () => ({ loader: 'object', exports: { default: JSON.parse(JSON.stringify(themes)) } })),
+})
+assert.deepEqual(JSON.parse(JSON.stringify(themes)), themes, 'the themes survive being written out as a file')
+assert.deepEqual(Object.keys(vuetifyConfig.theme.themes), [...REGISTERED])
+assert.ok(REGISTERED.includes('dark') && REGISTERED.includes('light'), 'Vuetify lays every other theme over these two')
+assert.deepEqual(PRESET_LIST.filter(([, p]) => p.generated).map(([name]) => name), REGISTERED.filter(isGenerated), 'and both generated ones are there to be written over')
+
+type Registry = Parameters<typeof startTheme>[0]['themes']
+const registry = (): Registry => structuredClone(vuetifyConfig.theme.themes)
+const RED = { source: '#ff0000' }
+
+// Whatever the app opens in is in place, in its own colours, before Vuetify is.
+for (const [name, preset] of PRESET_LIST) {
+  const options = { themes: registry(), defaultTheme: 'dark' }
+  await startTheme(options, { theme: name, ...RED })
+  assert.equal(options.defaultTheme, name)
+  assert.equal(options.themes[name]!.colors!.primary, preset.generated ? scheme('#ff0000', preset.dark).primary : themes[name].colors!.primary, `${name} starts in its own colours`)
+  assert.ok(Object.keys(options.themes).length <= REGISTERED.length + 1, `${name} brings nothing else with it`)
+}
+const unknown = { themes: registry(), defaultTheme: '' }
+await startTheme(unknown, { theme: 'no-such-theme', ...RED })
+assert.equal(unknown.defaultTheme, 'dark', 'a name no build knows is the default theme')
+
+// Picked while it runs: fetched if Vuetify hasn't met it, and from then on it
+// goes on in the same tick, as a colour being dragged has to.
+const painted: string[] = []
+const themesNow = { value: registry() }
+const vuetify = { themes: themesNow, change: (name: string) => painted.push(name) } as unknown as Parameters<typeof applyTheme>[0]
+assert.ok(!themesNow.value.mocha)
+await prepareTheme(themesNow.value, 'mocha')
+assert.deepEqual(themesNow.value.mocha, themes.mocha)
+assert.equal(prepareTheme(themesNow.value, 'mocha'), undefined, 'a theme in hand is not waited for')
+applyTheme(vuetify, { theme: 'mocha', ...RED })
+assert.deepEqual(themesNow.value.mocha, themes.mocha, 'and a fixed theme keeps the colours it shipped with')
+for (const [name, dark] of [['generated', true], ['generatedLight', false]] as const) {
+  assert.equal(prepareTheme(themesNow.value, name), undefined, 'the generator is fetched once')
+  for (const source of ['#ff0000', '#00aa55']) {
+    applyTheme(vuetify, { theme: name, source })
+    assert.equal(themesNow.value[name]!.colors!.primary, scheme(source, dark).primary, `${name} follows its source colour`)
+  }
+}
+assert.deepEqual(painted, ['mocha', 'generated', 'generated', 'generatedLight', 'generatedLight'])
+
+// An import is all it takes to put Google's colour library, a tenth of the
+// bundle, back into every launch, and nothing would look different.
+for (const file of globSync('app/**/*.{ts,vue}')) {
+  if (['app/theme/build.ts', 'app/pages/settings/appearance/index.vue'].includes(file))
+    continue
+  assert.ok(!/^import (?!type).*from '(?:~\/theme|\.{1,2}(?:\/theme)?)\/(?:palette|build)'/m.test(readFileSync(file, 'utf8')), `${file} imports the colour generator outright: loadPalette() in theme/themes.ts is the way to it`)
+}
 
 // --- Presets -----------------------------------------------------------------
 

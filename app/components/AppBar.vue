@@ -35,10 +35,11 @@ watch(() => route.path, () => {
   <header class="flex shrink-0 items-center gap-1 px-3 py-3 sm:gap-2 sm:px-5">
     <!-- "Give me more room": collapses the sidebar to icons. A phone has no
          sidebar to collapse — its navigation is the bar along the bottom. -->
-    <v-btn v-if="!mobile" :icon="mdiMenu" variant="text" color="on-surface" @click="ui.rail = !ui.rail" />
+    <v-btn v-if="!mobile" v-tooltip="$t('Menu')" :icon="mdiMenu" variant="text" color="on-surface" @click="ui.rail = !ui.rail" />
 
     <v-btn
       v-if="routeName(route) !== 'index'"
+      v-tooltip="$t('Back')"
       icon
       variant="text"
       color="on-surface"
@@ -76,9 +77,8 @@ watch(() => route.path, () => {
         offset-x="10"
         offset-y="10"
       >
-        <v-btn icon variant="text" color="on-surface" :to="localePath('/settings/about')">
+        <v-btn v-tooltip="$t('Ventic {version} is out', { version: updates.available.version })" icon variant="text" color="on-surface" :to="localePath('/settings/about')">
           <v-icon :icon="mdiUpdate" />
-          <v-tooltip activator="parent" :text="$t('Ventic {version} is out', { version: updates.available.version })" />
         </v-btn>
       </v-badge>
 
@@ -91,23 +91,20 @@ watch(() => route.path, () => {
         offset-x="8"
         offset-y="8"
       >
-        <v-btn icon variant="text" color="on-surface" :to="localePath('/downloads')">
+        <v-btn v-tooltip="downloads.active ? $t('{count} downloading', { count: downloads.active }) : $t('Downloads')" icon variant="text" color="on-surface" :to="localePath('/downloads')">
           <v-icon :icon="mdiDownload" />
-          <v-tooltip activator="parent" :text="downloads.active ? $t('{count} downloading', { count: downloads.active }) : $t('Downloads')" />
         </v-btn>
       </v-badge>
-      <v-btn v-if="!mobile" icon variant="text" color="on-surface" :to="localePath('/settings/appearance')">
+      <v-btn v-if="!mobile" v-tooltip="$t('Settings')" icon variant="text" color="on-surface" :to="localePath('/settings/appearance')">
         <v-icon :icon="mdiCogOutline" />
-        <v-tooltip activator="parent" :text="$t('Settings')" />
       </v-btn>
 
       <!-- Whose profile this is, and the way to someone else's. A phone has the
            same in the bar along the bottom (AppNav). -->
       <v-menu v-if="!mobile" location="bottom end" offset="6">
         <template #activator="{ props: menu }">
-          <v-btn v-bind="menu" icon variant="text" color="on-surface" :aria-label="$t('Profile')">
+          <v-btn v-tooltip="profileName(profiles.current)" v-bind="menu" icon variant="text" color="on-surface" :aria-label="$t('Profile')">
             <profile-avatar :profile="profiles.current" :size="32" />
-            <v-tooltip activator="parent" :text="profileName(profiles.current)" />
           </v-btn>
         </template>
         <v-card min-width="270" rounded="lg">

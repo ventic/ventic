@@ -53,6 +53,11 @@ export default antfu({
     'style/arrow-parens': 'off',
     'unused-imports/no-unused-vars': 'warn',
     'node/prefer-global/process': 'off',
+    // New in @antfu/eslint-config 10, and a difference of opinion rather than a
+    // bug it finds: it puts every short ternary and four-item array on lines of
+    // its own. Turning it on is a reformat of the whole app (2,008 places), and
+    // `lint --fix` would do it unasked.
+    'antfu/reasonable-newline': 'off',
   },
 }, {
   // Command-line scripts: the console is their output, not a leftover.

@@ -1,15 +1,16 @@
 // Self-check for the person page's data: `bun scripts/check-people.ts`.
 //
 // Two things here are only ever wrong in a way nobody notices until the page is
-// in front of a user. TMDB does *not* fall back to English for a biography the
-// way it does for a film's overview — it answers with an empty string — so 33 of
-// the app's 72 languages would show a name, a birthday and a blank; and a
+// in front of a user. TMDB does *not* fall back to English for a biography, or
+// for any other description — it answers with an empty string — so 33 of the
+// app's 72 languages would show a name, a birthday and a blank; and a
 // combined credit list holds the same title twice whenever the person did two
 // jobs on it, which is a duplicate card in the middle of the grid. The order is
 // here for a third reason: it looked right on `popularity` and wasn't.
 import assert from 'node:assert'
+import { readdir } from 'node:fs/promises'
 import process from 'node:process'
-import { dateText, toPersonDetail, yearsSince } from '../app/utils/tmdb'
+import { dateText, fillEpisode, numbered, toPersonDetail, withEnglish, yearsSince } from '../app/utils/tmdb'
 import './i18n-stub'
 
 // --- Credits -----------------------------------------------------------------
@@ -108,6 +109,63 @@ try {
 }
 finally {
   process.env.TZ = here
+}
+
+// --- What a language is missing ----------------------------------------------
+
+// TMDB's stand-in for an episode name it has no translation of, in the shapes it
+// really sends, and names that only look like one.
+for (const [name, n] of [['Episode 4', 4], ['4. epizoda', 4], ['Épisode 12', 12], ['第4話', 4], ['الحلقة 4', 4], ['', 4]] as const)
+  assert.ok(numbered({ name, episode_number: n }), `${name} is a stand-in`)
+for (const [name, n] of [['Pilot', 1], ['4 Days Out', 4], ['Ozymandias', 14], ['Seven Thirty-Seven', 1], ['Apollo 13', 4]] as const)
+  assert.ok(!numbered({ name, episode_number: n }), `${name} is a name`)
+
+const pilot = { episode_number: 1, name: 'Pilot', overview: 'A teacher.' }
+assert.deepEqual(fillEpisode({ episode_number: 1, name: 'Episode 1', overview: '' }, pilot), pilot)
+// A translation is never overwritten, whichever half of it there is.
+assert.equal(fillEpisode({ episode_number: 1, name: 'Der Einstieg', overview: '' }, pilot).name, 'Der Einstieg')
+assert.equal(fillEpisode({ episode_number: 1, name: 'Episode 1', overview: 'Ein Lehrer.' }, pilot).overview, 'Ein Lehrer.')
+// "Episode 1" for "1. epizoda" is no improvement.
+assert.equal(fillEpisode({ episode_number: 1, name: '1. epizoda', overview: '' }, { episode_number: 1, name: 'Episode 1' }).name, '1. epizoda')
+
+// The second request is only for an answer with something missing, never in
+// English, and one that fails leaves the first alone.
+{
+  const asked: string[] = []
+  let language = 'sl-SI'
+  let english: { overview: string } | null = { overview: 'A thief.' }
+  Object.assign(globalThis, {
+    tmdbLanguage: () => language,
+    useSettingsStore: () => ({ tmdbKey: 'key' }),
+    $fetch: async (_: string, { params }: { params: { language: string } }) => {
+      asked.push(params.language)
+      if (params.language !== 'en-US')
+        return { overview: '' }
+      if (!english)
+        throw Object.assign(new Error('500'), { response: {} })
+      return english
+    },
+  })
+  const ask = () => withEnglish<{ overview: string }>('/collection/1', { append_to_response: 'credits' }, raw => !raw.overview, (raw, en) => ({ ...raw, overview: en.overview }))
+  assert.equal((await ask()).overview, 'A thief.')
+  assert.deepEqual(asked.splice(0), ['sl-SI', 'en-US'])
+  english = null
+  assert.equal((await ask()).overview, '')
+  language = 'en-US'
+  english = { overview: '' }
+  asked.length = 0
+  await ask()
+  assert.deepEqual(asked, ['en-US'], 'English has nothing to fall back on')
+}
+
+// The language has to be in place before the first page asks TMDB for anything:
+// put back from app.vue, which doesn't wait, Home's first rows were English in
+// every language. The name is what makes it the first plugin of ours to run.
+{
+  const plugins = (await readdir('app/plugins')).sort()
+  assert.equal(plugins[0], '00.locale.client.ts')
+  assert.match(await Bun.file('app/plugins/00.locale.client.ts').text(), /await setLocale\(/)
+  assert.doesNotMatch(await Bun.file('app/app.vue').text(), /setLocale\(/)
 }
 
 console.log('people: ok')

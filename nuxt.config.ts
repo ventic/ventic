@@ -2,6 +2,7 @@ import type { LocaleObject } from '@nuxtjs/i18n'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import process from 'node:process'
+import { themes } from './app/theme/build'
 import { GROUND } from './app/theme/themes'
 import i18nLocales from './i18n/i18n.locales.json'
 import { version } from './package.json'
@@ -228,6 +229,12 @@ export default defineNuxtConfig({
       name: 'ventic:flags',
       resolveId: id => id === 'virtual:flags' ? '\0virtual:flags' : undefined,
       load: id => id === '\0virtual:flags' ? `export default ${JSON.stringify(flagSvgs)}` : undefined,
+    }, {
+      // Every theme's colours, for whoever uses one Vuetify wasn't started with
+      // and for the theme grid: see `loadThemes` in app/theme/themes.ts.
+      name: 'ventic:themes',
+      resolveId: id => id === 'virtual:themes' ? '\0virtual:themes' : undefined,
+      load: id => id === '\0virtual:themes' ? `export default ${JSON.stringify(themes)}` : undefined,
     }],
     clearScreen: false,
     // Tauri expects TAURI_-prefixed env vars to reach the client.

@@ -476,6 +476,13 @@ assert.match(
   'the picker skips inert elements — they cannot take focus, so aiming at one does nothing',
 )
 
+// A snackbar is a Vuetify overlay too, and there is nothing in it to land on:
+// counted as a dialog, it left the remote dead for as long as it was up.
+assert.match(plugin, /const MODAL = '\.v-overlay--active:not\(\.v-tooltip, \.v-snackbar\)'/, 'a message along the bottom is not a dialog')
+// And what went wrong is said in one, never in a tooltip: a television has none,
+// so Download only ever turned into "Retry download" there.
+assert.doesNotMatch(readFileSync(new URL('../app/components/DownloadButton.vue', import.meta.url), 'utf8'), /v-tooltip="error"/)
+
 // Opening one is the other half, and it went wrong the moment the first half
 // started working: `edit()` removes the button the press landed on, which drops
 // focus to the body and fires `focusout` with a null `relatedTarget`. Parking on

@@ -1,6 +1,6 @@
 import assert from 'node:assert'
 import process from 'node:process'
-import { bufferWindow, diskBudget, ENGINE, engineReason, filedAs, findReleases, haveAt, heldAround, httpUrl, isAwkward, isBloated, limitToFiles, MIN_LIBRARY, normalizeSource, parseRelease, pickBest, pickSubtitleFiles, pickVideoFile, planEviction, planNetwork, planRelease, releaseKey, setQuality, setSources, setStreamDir, shouldStream, STALLED, startTorrent, streamParts, toRelease, uploadLimit, usedBytes } from '../app/utils/torrents'
+import { addTorrent, bufferWindow, diskBudget, ENGINE, engineReason, filedAs, findReleases, haveAt, heldAround, httpUrl, isAwkward, isBloated, limitToFiles, MIN_LIBRARY, normalizeSource, parseRelease, pickBest, pickSubtitleFiles, pickVideoFile, planEviction, planNetwork, planRelease, releaseKey, setDownloadDir, setQuality, setSources, setStreamDir, shouldStream, STALLED, startTorrent, streamParts, toRelease, uploadLimit, usedBytes } from '../app/utils/torrents'
 // Self-check for the torrent parser/ranker: `bun scripts/check-torrents.ts`.
 // The fixture is the response shape a source answers with, filled in with a
 // public-domain film. `--live <source-url> <imdb-id>` also searches for real.
@@ -512,12 +512,12 @@ const cache = [1, 2, 3].map(id => ({
 }))
 const ages = { h1: 300, h2: 100, h3: 200 } // h2 is the least recently played
 assert.equal(usedBytes(cache), 15 * GB)
-assert.deepEqual(planEviction(cache, 20 * GB, null, ages), [], 'under budget: keep everything')
-assert.deepEqual(planEviction(cache, 12 * GB, null, ages), [2], 'one is enough')
-assert.deepEqual(planEviction(cache, 4 * GB, null, ages), [2, 3, 1], 'oldest first')
-assert.deepEqual(planEviction(cache, 4 * GB, 2, ages), [3, 1], 'never what is playing')
-assert.deepEqual(planEviction(cache, 4 * GB, 2, {}), [1, 3], 'no history: engine order')
-assert.deepEqual(planEviction(cache, Number.POSITIVE_INFINITY, null, ages), [])
+assert.deepEqual(planEviction(cache, 20 * GB, [], ages), [], 'under budget: keep everything')
+assert.deepEqual(planEviction(cache, 12 * GB, [], ages), [2], 'one is enough')
+assert.deepEqual(planEviction(cache, 4 * GB, [], ages), [2, 3, 1], 'oldest first')
+assert.deepEqual(planEviction(cache, 4 * GB, [2], ages), [3, 1], 'never what is playing')
+assert.deepEqual(planEviction(cache, 4 * GB, [2], {}), [1, 3], 'no history: engine order')
+assert.deepEqual(planEviction(cache, Number.POSITIVE_INFINITY, [], ages), [])
 
 // --- Streaming instead of downloading -----------------------------------------
 // A film this device can't keep streams through a buffer instead: `auto` keeps
@@ -582,27 +582,27 @@ assert.equal(bufferWindow({ ...film, free: INF }).ahead, 300 * MiB, 'and an unre
 // starts what it stopped itself.
 
 assert.deepEqual(
-  planNetwork([1, 2, 3], null, [], true),
+  planNetwork([1, 2, 3], [], [], true),
   { pause: [1, 2, 3], start: [], held: [1, 2, 3] },
   'metered: everything downloading stops',
 )
 assert.deepEqual(
-  planNetwork([1, 2, 3], 2, [], true),
+  planNetwork([1, 2, 3], [2], [], true),
   { pause: [1, 3], start: [], held: [1, 3] },
   'except the film being watched — that download was asked for',
 )
 // A second poll sees the pauses have taken effect and must not forget them.
-assert.deepEqual(planNetwork([], null, [1, 3], true).held, [1, 3], 'held survives the next poll')
-assert.deepEqual(planNetwork([2], null, [1, 3], true).held, [1, 3, 2], 'and takes on a new one')
+assert.deepEqual(planNetwork([], [], [1, 3], true).held, [1, 3], 'held survives the next poll')
+assert.deepEqual(planNetwork([2], [], [1, 3], true).held, [1, 3, 2], 'and takes on a new one')
 assert.deepEqual(
-  planNetwork([], null, [1, 3], false),
+  planNetwork([], [], [1, 3], false),
   { pause: [], start: [1, 3], held: [] },
   'back on Wi-Fi: exactly what was held starts again',
 )
 // The one that matters: a torrent the user paused by hand was never held, so
 // reaching Wi-Fi must not start it behind their back.
-assert.deepEqual(planNetwork([], null, [], false), { pause: [], start: [], held: [] })
-assert.deepEqual(planNetwork([9], null, [], false).start, [], 'nor is a running one touched')
+assert.deepEqual(planNetwork([], [], [], false), { pause: [], start: [], held: [] })
+assert.deepEqual(planNetwork([9], [], [], false).start, [], 'nor is a running one touched')
 
 // --- Leaving the player -------------------------------------------------------
 // It puts back what it found. The case this exists for: a download that was
@@ -791,6 +791,21 @@ assert.deepEqual((await findReleases('tt0000001')).map(t => t.hash), ['aaa'])
 stubFetch({})
 await assert.rejects(() => findReleases('tt0000001'), /No source answered/)
 
+// In words, and never with the address: a debrid addon's is its user's key.
+{
+  const real = globalThis.fetch
+  setSources(['https://addon.example/key=s3cret/manifest'])
+  for (const [answer, said] of [
+    [() => Promise.reject(new TypeError('Failed to fetch')), 'No source answered: addon.example can\'t be reached.'],
+    [async () => new Response('<!DOCTYPE html>'), 'No source answered: addon.example sent something Ventic can\'t read. Check its address.'],
+    [async () => new Response('', { status: 503 }), 'No source answered: addon.example answered HTTP 503'],
+  ] as const) {
+    globalThis.fetch = answer as unknown as typeof fetch
+    await assert.rejects(() => findReleases('tt0000001'), { message: said })
+  }
+  globalThis.fetch = real
+}
+
 // Trailing slashes must not survive into the request path.
 let asked = ''
 globalThis.fetch = (async (input: string | URL | Request) => {
@@ -944,6 +959,21 @@ assert.equal((await startTorrent({ imdbId: 'tt0000001' })).torrent?.hash, 'bbb',
 assert.equal((await startTorrent({ imdbId: 'tt0000001', prefer: 'AAA' })).torrent?.hash, 'aaa', 'the release picked by hand')
 offered = [dead, streams[1]]
 assert.equal((await startTorrent({ imdbId: 'tt0000001', prefer: 'aaa' })).torrent?.hash, 'bbb', 'unless its swarm is gone')
+// --- A download folder that can't be written ----------------------------------
+// The engine's refusal is JSON, and it was shown as JSON. An add that fails on
+// the disk is nearly always a drive that isn't plugged in.
+{
+  const before = globalThis.fetch
+  const said = 'error adding torrent: Permission denied (os error 13)'
+  globalThis.fetch = (async () => Response.json({ error_kind: 'internal_error', human_readable: said, status: 400 }, { status: 400 })) as unknown as typeof fetch
+  const refusal = () => addTorrent('magnet:?xt=urn:btih:aaa').then(() => '', (e: Error) => e.message)
+  assert.equal(await refusal(), `Torrent engine said 400: ${said}`)
+  setDownloadDir('/media/usb/Films')
+  assert.match(await refusal(), /^Ventic can't write to \/media\/usb\/Films \(Permission denied\)\./)
+  setDownloadDir('')
+  globalThis.fetch = before
+}
+
 // --- Giving up on a release ---------------------------------------------------
 // "Try a different release" in the player. A dead swarm is only ever found out
 // by waiting on it, so the one thing this has to guarantee is that it does not

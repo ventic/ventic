@@ -14,6 +14,10 @@ import { Tooltip } from 'vuetify/directives'
  * one. A television never does: it hides every tooltip (layers.css), and no
  * pointer passes over anything there. Nor does a finger — a tap is not a hover.
  *
+ * What the tooltip says is also what a screen reader calls a button that is only
+ * an icon, which otherwise is "button" and nothing else — on a television as
+ * well, where it is all that is left of the tooltip.
+ *
  * vuetify-nuxt-module is told to leave `Tooltip` alone (`ignoreDirectives` in
  * nuxt.config), which is what makes templates resolve this one instead.
  */
@@ -21,11 +25,22 @@ interface Held { binding: DirectiveBinding, vnode: VNode, live: boolean, wake: (
 
 const held = new WeakMap<HTMLElement, Held>()
 
+/** Buttons named here and not by their own template, so a new text renames them. */
+const named = new WeakSet<HTMLElement>()
+
+function name(el: HTMLElement, { value }: DirectiveBinding) {
+  if (!named.has(el) && (!el.matches('a, button, [role="button"]') || el.matches('[aria-label], [aria-labelledby]') || el.textContent.trim()))
+    return
+  named.add(el)
+  el.setAttribute('aria-label', String((typeof value === 'object' ? value?.text : value) ?? ''))
+}
+
 export default defineNuxtPlugin(nuxtApp => {
   const tv = isTv() === true
 
   nuxtApp.vueApp.directive('tooltip', {
     mounted(el: HTMLElement, binding, vnode) {
+      name(el, binding)
       if (tv)
         return
       const h: Held = {
@@ -54,6 +69,8 @@ export default defineNuxtPlugin(nuxtApp => {
       held.set(el, h)
     },
     updated(el: HTMLElement, binding, vnode) {
+      if (binding.value !== binding.oldValue)
+        name(el, binding)
       const h = held.get(el)
       if (!h)
         return

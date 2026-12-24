@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { sourceFromImage } from '~/theme/palette'
+import { loadPalette } from '~/theme/themes'
 
 const ui = useUiStore()
 const settings = useSettingsStore()
@@ -60,11 +60,17 @@ watch([() => ui.backdrop, () => settings.themeFromArt], ([url, cors]) => {
 // merely because this component has no decoded picture *yet*: changing layout
 // remounts it, and clearing in between drops the whole interface back to the
 // plain theme for the frame it takes to decode the same picture from cache.
-watch([loaded, () => settings.themeFromArt], ([art, on]) => {
-  if (on && art)
-    ui.shownArt = { url: art.url, colour: sourceFromImage(art.image) ?? '' }
-  else if (!on || !ui.backdrop)
+watch([loaded, () => settings.themeFromArt], async ([art, on], _, onCleanup) => {
+  let stale = false
+  onCleanup(() => (stale = true))
+  if (on && art) {
+    const { sourceFromImage } = await loadPalette()
+    if (!stale)
+      ui.shownArt = { url: art.url, colour: sourceFromImage(art.image) ?? '' }
+  }
+  else if (!on || !ui.backdrop) {
     ui.shownArt = { url: '', colour: '' }
+  }
 }, { immediate: true })
 </script>
 

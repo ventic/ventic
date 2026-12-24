@@ -1,32 +1,24 @@
 import type { ThemeDefinition, ThemeInstance } from 'vuetify'
-import type { Preset, ThemeName } from './presets'
-import { mix, scheme } from './palette'
+import type { ThemeName } from './presets'
+import { mix } from './colour'
 import { PRESETS } from './presets'
 
 /**
- * What turns the table in ./presets into Vuetify palettes. Each theme is a full
- * MD3 token set generated from its accent (see ./palette) with the colours that
- * make it recognisable — usually its surfaces — laid back on top. So a theme is
- * defined by the two or three colours it is actually *about*, and the forty-odd
- * roles nothing hand-picks still exist and still contrast properly.
+ * Which theme is on. Each one's colours were worked out with the app (./build);
+ * this is what puts the wanted one in front of Vuetify, and the only half of the
+ * themes the app starts on.
  *
- * Vuetify gets them all at boot (they're static) and the settings page only
- * switches which one is current — themes can't be added at runtime without
- * re-rendering the stylesheet, which is why the generated palette is two
- * placeholder entries whose colours are recomputed in `applyTheme` instead.
+ * Vuetify writes a block of CSS for every theme it knows, and writes all of them
+ * again whenever one changes. Knowing all 28 was 211 KB of stylesheet built and
+ * parsed on every launch, and once more for every title whose artwork coloured
+ * the app, to paint one of them. So it is started with `REGISTERED` and the
+ * theme in use, and handed another the moment it is picked.
  */
 
-/**
- * A palette from one source colour and nothing else — Material Theme Builder's
- * output, surfaces included. This is what the user's own colour produces.
- */
-function generate(source: string, isDark: boolean): ThemeDefinition {
-  return {
-    dark: isDark,
-    colors: scheme(source, isDark),
-    variables: { 'overlay-background': '#181c23' },
-  }
-}
+/** The two every other theme is laid over (Vuetify's own rule), and the two whose colours move. */
+export const REGISTERED = ['dark', 'light', 'generated', 'generatedLight'] as const satisfies ThemeName[]
+
+type Themes = Record<string, ThemeDefinition>
 
 /**
  * The nine surface slots Material wants, plus the text on them, walked out of
@@ -35,7 +27,7 @@ function generate(source: string, isDark: boolean): ThemeDefinition {
  * blue-grey, Gruvbox's brown) instead of the neutral the generator derives from
  * the accent. Everything else — containers, fixed, inverse — is generated.
  */
-function ramp(surface: string, isDark: boolean) {
+export function ramp(surface: string, isDark: boolean) {
   const out = isDark ? '#ffffff' : '#000000'
   const step = (amount: number) => mix(surface, out, amount)
   return {
@@ -57,35 +49,6 @@ function ramp(surface: string, isDark: boolean) {
   }
 }
 
-/** One entry of the table as a Vuetify theme. */
-export function build(p: Preset): ThemeDefinition {
-  const base = generate(p.accent, p.dark)
-  if (!p.surface)
-    return base
-  return { ...base, colors: { ...base.colors, ...ramp(p.surface, p.dark), ...p.colors } }
-}
-
-/**
- * Every entry of the table as a Vuetify theme, each built the first time it is
- * read. Vuetify's own copy is made at build time (vuetify.config.ts, which the
- * module serialises), so at run time only the theme being applied is wanted —
- * and building all of them as this module loaded was 0.65 s of every launch on
- * the test TV, the colour science in `scheme` being what costs. The theme grid,
- * which draws every one, builds them as it opens.
- */
-export const themes = {} as Record<ThemeName, ThemeDefinition>
-for (const name of Object.keys(PRESETS) as ThemeName[]) {
-  Object.defineProperty(themes, name, {
-    enumerable: true,
-    configurable: true,
-    get() {
-      const theme = build(PRESETS[name])
-      Object.defineProperty(themes, name, { value: theme, enumerable: true })
-      return theme
-    },
-  })
-}
-
 /**
  * The colour every layer under the app paints while it has nothing to paint
  * yet: the native window, the webview, and `html` before a stylesheet lands.
@@ -101,9 +64,8 @@ for (const name of Object.keys(PRESETS) as ThemeName[]) {
 // `bun run check:boot` holds it to that, and to matching the three files that
 // can't import it.
 //
-// Read off the surface ramp rather than out of `themes.dark`: building a theme
-// runs Material's colour science, and this module is on the boot path, so the
-// getter would make every launch pay for a palette nothing at runtime reads.
+// Read off the surface ramp rather than out of ./build's `themes.dark`, which
+// would bring the generator into a module the app starts on.
 export const GROUND = (PRESETS.dark.colors?.background ?? ramp(PRESETS.dark.surface!, true).background) as string
 
 /** True for the entries whose palette is computed rather than written down. */
@@ -137,18 +99,55 @@ export function paintedTheme(
   }
 }
 
+let palette: typeof import('./palette') | undefined
+let shipped: Record<ThemeName, ThemeDefinition> | undefined
+
+/** The generator (./palette), fetched the first time something wants a colour worked out. */
+export async function loadPalette() {
+  return palette ??= await import('./palette')
+}
+
+/** Every theme's colours — `virtual:themes`, which nuxt.config writes out of ./build. */
+export async function loadThemes() {
+  return shipped ??= (await import('virtual:themes')).default
+}
+
+function known(name: string) {
+  return (name in PRESETS ? name : 'dark') as ThemeName
+}
+
 /**
- * Point Vuetify at a theme. The generated entries are regenerated from the
- * source colour every time, so they follow it rather than keeping whatever was
- * registered at boot. A fixed theme is only switched to: Vuetify was handed its
- * colours at build time and nothing ever writes over them, so rebuilding it here
- * was a palette's worth of colour science (~25 ms on the test TV) on every boot
- * for colours already in place.
+ * What has to arrive before this theme can be painted, or nothing — which is the
+ * usual answer, and lets a theme already in hand go on in the same tick.
  */
+export function prepareTheme(themes: Themes, name: string): Promise<unknown> | undefined {
+  const key = known(name)
+  if (isGenerated(key))
+    return palette ? undefined : loadPalette()
+  if (!themes[key])
+    return loadThemes().then(all => (themes[key] = all[key]))
+}
+
+/**
+ * The generated entries are worked out from the source colour every time, so
+ * they follow it rather than keeping whatever was registered at boot. A fixed
+ * theme already has its colours, and working them out again was a palette's worth
+ * of colour science (~25 ms on the test TV) for nothing.
+ */
+function paint(themes: Themes, s: { theme: string, source: string }) {
+  const key = known(s.theme)
+  if (palette && isGenerated(key))
+    Object.assign(themes[key]!.colors!, palette.scheme(s.source, !!PRESETS[key].dark))
+  return key
+}
+
+/** The theme Vuetify starts in, put in its options before it exists: see plugins/theme.client.ts. */
+export async function startTheme(options: { themes: Themes, defaultTheme?: string }, s: { theme: string, source: string }) {
+  await prepareTheme(options.themes, s.theme)
+  options.defaultTheme = paint(options.themes, s)
+}
+
+/** Point Vuetify at a theme, `prepareTheme` having been waited for. */
 export function applyTheme(theme: ThemeInstance, s: { theme: string, source: string }) {
-  const key = (s.theme in themes ? s.theme : 'dark') as ThemeName
-  const target = theme.themes.value[key]
-  if (target && isGenerated(key))
-    Object.assign(target.colors, scheme(s.source, !!PRESETS[key].dark))
-  theme.change(key)
+  theme.change(paint(theme.themes.value, s))
 }

@@ -4,6 +4,7 @@ use anyhow::{Context, bail};
 use librqbit_dualstack_sockets::ConnectOpts;
 use librqbit_utp::{BindDevice, UtpSocketUdp};
 use serde::Serialize;
+use tokio::net::TcpStream;
 use tracing::debug;
 
 use crate::{
@@ -75,35 +76,74 @@ impl SocksProxyConfig {
         }
         let host = url.host_str().context("missing host")?;
         let port = url.port().context("missing port")?;
-        let up = url
-            .password()
-            .map(|p| (url.username().to_owned(), p.to_owned()));
+        // ventic: decoded, as reqwest decodes its own copy of the same URL. Sent
+        // as written, a password with an @ in it was refused here and nowhere else.
+        let decoded = |s: &str| -> anyhow::Result<String> {
+            Ok(urlencoding::decode(s)
+                .context("invalid proxy login")?
+                .into_owned())
+        };
+        let up = match url.password() {
+            Some(p) => Some((decoded(url.username())?, decoded(p)?)),
+            None => None,
+        };
         Ok(Self {
-            host: host.to_owned(),
+            // ventic: a URL writes an IPv6 address in brackets, a resolver doesn't.
+            host: host.trim_matches(['[', ']']).to_owned(),
             port,
             username_password: up,
         })
     }
 
+    /// ventic: whether the proxy is on this machine. Reaching it then uses no
+    /// interface but loopback, whatever the session is bound to.
+    pub fn is_local(&self) -> bool {
+        self.host.eq_ignore_ascii_case("localhost")
+            || self
+                .host
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback())
+    }
+
+    /// ventic: the proxy itself is reached through the interface the session is
+    /// bound to, like everything else. Without it a kill switch and a proxy
+    /// together left the proxy reachable, and so every peer, with the VPN down.
+    async fn reach(&self, bind_device: Option<&BindDevice>) -> tokio_socks::Result<TcpStream> {
+        let bind_device = if self.is_local() { None } else { bind_device };
+        let mut last = std::io::Error::other("the proxy's name has no address");
+        for addr in tokio::net::lookup_host((self.host.as_str(), self.port)).await? {
+            let opts = ConnectOpts {
+                source_port: None,
+                bind_device,
+            };
+            match librqbit_dualstack_sockets::tcp_connect(addr, opts).await {
+                Ok(stream) => return Ok(stream),
+                Err(e) => last = std::io::Error::other(e),
+            }
+        }
+        Err(last.into())
+    }
+
     async fn connect(
         &self,
         addr: SocketAddr,
+        bind_device: Option<&BindDevice>,
     ) -> tokio_socks::Result<(
         impl tokio::io::AsyncRead + Unpin + 'static,
         impl tokio::io::AsyncWrite + Unpin + 'static,
     )> {
-        let proxy_addr = (self.host.as_str(), self.port);
+        let proxy = self.reach(bind_device).await?;
 
         let stream = if let Some((username, password)) = self.username_password.as_ref() {
-            tokio_socks::tcp::Socks5Stream::connect_with_password(
-                proxy_addr,
+            tokio_socks::tcp::Socks5Stream::connect_with_password_and_socket(
+                proxy,
                 addr,
                 username.as_str(),
                 password.as_str(),
             )
             .await?
         } else {
-            tokio_socks::tcp::Socks5Stream::connect(proxy_addr, addr).await?
+            tokio_socks::tcp::Socks5Stream::connect_with_socket(proxy, addr).await?
         };
 
         Ok(tokio::io::split(stream))
@@ -203,6 +243,12 @@ impl StreamConnector {
         .await
     }
 
+    /// ventic: whether peers are reached through a proxy, and so nothing may go
+    /// round it — see `make_peer_rx`.
+    pub fn proxied(&self) -> bool {
+        self.proxy_config.is_some()
+    }
+
     pub fn stats(&self) -> &ConnectStatsAtomic {
         &self.stats
     }
@@ -227,7 +273,11 @@ impl StreamConnector {
 
         if let Some(proxy) = self.proxy_config.as_ref() {
             let (r, w) = self
-                .with_stat(ConnectionKind::Socks, addr.is_ipv6(), proxy.connect(addr))
+                .with_stat(
+                    ConnectionKind::Socks,
+                    addr.is_ipv6(),
+                    proxy.connect(addr, self.bind_device.as_ref()),
+                )
                 .await?;
             debug!(?addr, "connected through SOCKS5");
             return Ok((

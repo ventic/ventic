@@ -115,6 +115,7 @@ function onKey(e: KeyboardEvent) {
     :aria-valuenow="Math.round(modelValue)"
     :aria-valuemin="0"
     :aria-valuemax="max"
+    :aria-valuetext="format?.(modelValue)"
     @keydown="onKey"
     @pointerdown="onDown"
     @pointermove="onMove"

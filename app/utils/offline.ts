@@ -18,7 +18,7 @@ import type { MediaDetail } from './tmdb'
 import { parseKey } from './library'
 import { keepImage } from './shelf'
 import { byLanguage, findSubtitles, keepSubtitle, keptSubtitle, langName, probe, probeLanguage } from './subtitles'
-import { fetchDetail, tmdb, tmdbImage } from './tmdb'
+import { episodeRequest, fetchDetail, seasonRequest, tmdbImage } from './tmdb'
 
 export interface OfflineJob {
   /** The progress key the download is filed under: `movie:603`, `tv:1396:2:3`. */
@@ -46,8 +46,8 @@ async function prepare({ key, release = '', subtitles }: OfflineJob) {
   const pictures: [string | null | undefined, string][] = [[detail?.poster, 'w342'], [detail?.backdrop, 'w1280'], [detail?.logo, 'w500']]
   if (season && episode) {
     const [, ep] = await Promise.all([
-      tmdb(`/tv/${id}/season/${season}`).catch(() => null),
-      tmdb<{ still_path?: string | null }>(`/tv/${id}/season/${season}/episode/${episode}`).catch(() => null),
+      seasonRequest(id, season).catch(() => null),
+      episodeRequest(id, season, episode).catch(() => null),
     ])
     pictures.push([ep?.still_path, 'w300'])
   }

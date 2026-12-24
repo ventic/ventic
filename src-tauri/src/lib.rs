@@ -28,6 +28,9 @@ mod player;
 /// Playing what this device holds on another Ventic on the same network.
 mod cast;
 
+/// The same, on a television that has no Ventic: DLNA, sending only.
+mod dlna;
+
 /// Telling the OS not to blank the screen while a film is on. Linux and macOS
 /// only — the other two already have their own answer (see the module).
 mod awake;
@@ -39,8 +42,14 @@ mod media;
 /// Streaming a film through a buffer instead of downloading it whole.
 mod buffer;
 
+/// Downloads on a drive that isn't plugged in, and its coming back.
+mod away;
+
 /// Binding the engine to a VPN's interface, so torrents stop when it drops.
 mod vpn;
+
+/// Torrents through a SOCKS5 proxy, and nothing of them round it.
+mod proxy;
 
 /// The Windows title bar, painted the colour the app is.
 mod titlebar;
@@ -130,12 +139,12 @@ fn claim_stremio_if_free(_app: &tauri::AppHandle) {}
 
 /// Put the window back in front of the user, from wherever it went.
 ///
-/// Two callers, and neither can assume the window is merely unfocused: the
+/// Nobody who asks for it can assume the window is merely unfocused: the
 /// close button hides it when "keep running in the background" is on (see
 /// app.vue), so `show` has to come first or focusing a hidden window does
 /// nothing at all — which is what a tray item that appears dead looks like.
 #[cfg(desktop)]
-fn show_window(app: &tauri::AppHandle) {
+pub(crate) fn show_window(app: &tauri::AppHandle) {
 	if let Some(window) = app.get_webview_window("main") {
 		let _ = window.show();
 		let _ = window.unminimize();
@@ -575,7 +584,7 @@ const TORRENT_API_ADDR: &str = "127.0.0.1:3030";
 /// Boot a librqbit session and expose its HTTP API (which includes the
 /// range-capable streaming endpoint). Runs forever on the tokio runtime — and
 /// starts the session over, API and all, whenever what it is bound to changes
-/// (see vpn.rs).
+/// (see vpn.rs and proxy.rs).
 async fn run_torrent_server(
 	download_dir: std::path::PathBuf,
 	session_dir: std::path::PathBuf,
@@ -584,42 +593,47 @@ async fn run_torrent_server(
 	// Remember torrents across restarts, so a background download resumes where
 	// it left off and the downloads page isn't empty on every launch. The folder
 	// is ours: the defaults are shared with any real rqbit install on the machine.
-	let opts = |with_dht: bool, binding: &vpn::Binding, ratelimits: LimitsConfig| SessionOptions {
-		persistence: Some(SessionPersistenceConfig::Json { folder: Some(session_dir.clone()) }),
-		fastresume: true,
-		// Films are routinely bigger than 2 GiB and a TV box is 32-bit. Boxed
-		// here rather than through `.boxed()` — see LargeFileStorageFactory.
-		default_storage_factory: Some(Box::new(LargeFileStorageFactory::default())),
-		dht: with_dht.then(|| DhtSessionConfig {
-			// Ask for a fresh port every launch. librqbit otherwise persists
-			// whichever ephemeral port the OS handed it and re-binds that exact
-			// port next time, which on Windows is a time bomb: Hyper-V and WSL
-			// reserve blocks of the dynamic range and re-roll them at every
-			// boot, so a port that worked yesterday can land inside a reserved
-			// block today. Binding it then fails with WSAEACCES — "forbidden by
-			// its access permissions", not the EADDRINUSE you'd expect — and it
-			// never recovers on its own. Port 0 makes the OS pick something it
-			// knows is free; only the port is re-rolled, the routing table below
-			// still persists and that is the part worth keeping.
-			port: Some(0),
-			persistence: Some(DhtPersistenceConfig {
-				config_filename: Some(session_dir.join("dht.json")),
+	let opts = |with_dht: bool, binding: &vpn::Binding, proxy: Option<&str>, ratelimits: LimitsConfig| {
+		let mut options = SessionOptions {
+			persistence: Some(SessionPersistenceConfig::Json { folder: Some(session_dir.clone()) }),
+			fastresume: true,
+			// Films are routinely bigger than 2 GiB and a TV box is 32-bit. Boxed
+			// here rather than through `.boxed()` — see LargeFileStorageFactory.
+			default_storage_factory: Some(Box::new(LargeFileStorageFactory::default())),
+			dht: with_dht.then(|| DhtSessionConfig {
+				// Ask for a fresh port every launch. librqbit otherwise persists
+				// whichever ephemeral port the OS handed it and re-binds that exact
+				// port next time, which on Windows is a time bomb: Hyper-V and WSL
+				// reserve blocks of the dynamic range and re-roll them at every
+				// boot, so a port that worked yesterday can land inside a reserved
+				// block today. Binding it then fails with WSAEACCES — "forbidden by
+				// its access permissions", not the EADDRINUSE you'd expect — and it
+				// never recovers on its own. Port 0 makes the OS pick something it
+				// knows is free; only the port is re-rolled, the routing table below
+				// still persists and that is the part worth keeping.
+				port: Some(0),
+				persistence: Some(DhtPersistenceConfig {
+					config_filename: Some(session_dir.join("dht.json")),
+					..Default::default()
+				}),
 				..Default::default()
 			}),
+			// A port of our own, which librqbit opens only when asked. Without one a
+			// peer behind a home router can never reach us, and a thin release is then
+			// only its few peers with an open port: on the TV, 3 of ~2000 advertised.
+			// UPnP asks the router to forward it, and it is a random port every launch
+			// for the reason the DHT's is. Not on Windows or macOS, where binding one
+			// puts a firewall dialog up at launch.
+			listen: (with_dht && cfg!(any(target_os = "android", target_os = "linux"))).then(|| {
+				librqbit::ListenerOptions { enable_upnp_port_forwarding: true, ..Default::default() }
+			}),
+			bind_device_name: binding.device_name(),
+			ratelimits,
 			..Default::default()
-		}),
-		// A port of our own, which librqbit opens only when asked. Without one a
-		// peer behind a home router can never reach us, and a thin release is then
-		// only its few peers with an open port: on the TV, 3 of ~2000 advertised.
-		// UPnP asks the router to forward it, and it is a random port every launch
-		// for the reason the DHT's is. Not on Windows or macOS, where binding one
-		// puts a firewall dialog up at launch.
-		listen: (with_dht && cfg!(any(target_os = "android", target_os = "linux"))).then(|| {
-			librqbit::ListenerOptions { enable_upnp_port_forwarding: true, ..Default::default() }
-		}),
-		bind_device_name: binding.device_name(),
-		ratelimits,
-		..Default::default()
+		};
+		// Last, because it takes some of the above away again.
+		proxy::apply(&mut options, proxy);
+		options
 	};
 
 	// The page sends speed limits only when they change, and they live in the
@@ -628,10 +642,11 @@ async fn run_torrent_server(
 	let mut again = false;
 	loop {
 		let mut binding = vpn::current();
+		let proxy = proxy::current();
 
 		// No DHT or port while the tunnel is down: bound to loopback nothing would
 		// answer them, and a DHT that hears nothing times out the nodes it saves.
-		let session = match Session::new_with_opts(download_dir.clone(), opts(binding.online(), &binding, ratelimits)).await {
+		let session = match Session::new_with_opts(download_dir.clone(), opts(binding.online(), &binding, proxy.as_deref(), ratelimits)).await {
 			Ok(session) => session,
 			Err(e) => {
 				// A DHT or a port that won't start must not take the rest of the
@@ -642,10 +657,11 @@ async fn run_torrent_server(
 				// started comes back as loopback, not as an interface that isn't there.
 				eprintln!("[ventic] torrent session failed to start ({e:#}) — retrying without DHT or a port");
 				binding = vpn::current();
-				Session::new_with_opts(download_dir.clone(), opts(false, &binding, ratelimits)).await?
+				Session::new_with_opts(download_dir.clone(), opts(false, &binding, proxy.as_deref(), ratelimits)).await?
 			}
 		};
 		let api = Api::new(session.clone(), None, None);
+		away::note(&session_dir, &api);
 		// A film streamed last time is a torrent nobody is watching now — see
 		// buffer.rs. Not after a restart, where it is the film on screen.
 		if !again {
@@ -683,11 +699,13 @@ async fn run_torrent_server(
 			// Never ends. Here so that a restart takes it down with the session it reads.
 			_ = buffer::run(api, again) => {}
 			_ = vpn::changed(&binding) => {}
+			_ = proxy::changed(&proxy) => {}
+			_ = away::back() => {}
 		}
 
 		// The server is dropped by here, and 3030 with it: a film playing through it
 		// loses its connection for the second or two a restart takes.
-		eprintln!("[ventic] network interface changed — restarting the torrent engine");
+		eprintln!("[ventic] VPN, proxy or a drive changed — restarting the torrent engine");
 		ratelimits = session.ratelimits.get_config();
 		session.stop().await;
 		again = true;
@@ -794,12 +812,20 @@ pub fn run() {
 			cast::cast_share,
 			cast::cast_receive,
 			cast::cast_firewall_hint,
+			dlna::dlna_search,
+			dlna::dlna_request,
+			dlna::dlna_film,
+			dlna::dlna_asked,
 			awake::keep_awake,
 			media::media_session,
 			buffer::stream_buffer,
 			buffer::stream_folder,
+			away::downloads_away,
 			vpn::engine_interfaces,
 			vpn::set_engine_interface,
+			proxy::engine_proxy,
+			proxy::set_engine_proxy,
+			proxy::check_engine_proxy,
 			titlebar::window_caption
 		])
 		.setup(|app| {
@@ -897,6 +923,7 @@ pub fn run() {
 			// Before the engine, or it starts unbound and announces from the real
 			// address until the setting is read.
 			vpn::load(app.handle());
+			proxy::load(app.handle());
 
 			tauri::async_runtime::spawn(async move {
 				if let Err(e) = run_torrent_server(download_dir, session_dir, streams_dir).await {

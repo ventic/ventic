@@ -194,9 +194,8 @@ async function download(t: Release) {
             {{ $t('{shown} of {total}', { shown: list.length, total: torrents.length }) }}
           </span>
           <v-spacer />
-          <v-btn icon size="small" variant="text" color="on-surface" :loading="pending" @click="load">
+          <v-btn v-tooltip="$t('Search again')" icon size="small" variant="text" color="on-surface" :loading="pending" @click="load">
             <v-icon :icon="mdiReload" size="20" />
-            <v-tooltip activator="parent" :text="$t('Search again')" />
           </v-btn>
         </v-card-title>
 
@@ -272,7 +271,7 @@ async function download(t: Release) {
                   <span v-if="best && releaseKey(t) === releaseKey(best)" :class="CHIP" class="bg-primary/12 text-primary">{{ $t('Best') }}</span>
                 </div>
                 <!-- Season packs name the episode here and nowhere else. -->
-                <div v-if="t.file" v-tooltip:top="t.file" class="truncate text-body-small opacity-50">
+                <div v-if="t.file" v-tooltip:top="t.file" class="truncate text-body-small opacity-60">
                   {{ t.file }}
                 </div>
               </div>
@@ -302,7 +301,7 @@ async function download(t: Release) {
                 {{ t.url ? $t('Direct') : t.seeders ?? '?' }}
               </span>
 
-              <span class="hidden w-24 shrink-0 truncate text-body-small opacity-50 sm:block">{{ t.source }}</span>
+              <span class="hidden w-24 shrink-0 truncate text-body-small opacity-60 sm:block">{{ t.source }}</span>
 
               <div class="ml-auto flex shrink-0 items-center sm:ml-0">
                 <!-- An oversized release still plays: it streams, from the
@@ -345,7 +344,7 @@ async function download(t: Release) {
           </span>
           <!-- The legend is the first thing to go when the row gets tight; the
                amber itself still carries a tooltip. -->
-          <span v-else class="hidden items-center gap-1 pl-2 text-body-small opacity-45 sm:flex">
+          <span v-else class="hidden items-center gap-1 pl-2 text-body-small opacity-60 sm:flex">
             <v-icon :icon="mdiWeightLifter" size="14" />
             {{ $t('Sizes in amber cost more bandwidth than the picture is worth.') }}
           </span>

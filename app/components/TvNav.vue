@@ -72,6 +72,7 @@ const LABEL = 'hidden min-w-0 truncate text-title-small group-focus-within/nav:b
             :href="href ?? undefined"
             :class="[ITEM, isActive ? 'bg-primary/18 text-primary' : 'text-on-surface']"
             :aria-current="isActive ? 'page' : undefined"
+            :aria-label="link.title"
             @click="navigate"
           >
             <v-icon :icon="link.icon" size="22" class="shrink-0" />
@@ -87,6 +88,7 @@ const LABEL = 'hidden min-w-0 truncate text-title-small group-focus-within/nav:b
           :href="href ?? undefined"
           :class="[ITEM, isActive ? 'bg-primary/18 text-primary' : 'text-on-surface']"
           :aria-current="isActive ? 'page' : undefined"
+          :aria-label="link.title"
           @click="navigate"
         >
           <v-icon :icon="link.icon" size="22" class="shrink-0" />
@@ -102,6 +104,7 @@ const LABEL = 'hidden min-w-0 truncate text-title-small group-focus-within/nav:b
           :href="href ?? undefined"
           class="h-11 px-2.5" :class="[ITEM, isActive ? 'bg-primary/18' : 'text-on-surface']"
           :aria-current="isActive ? 'page' : undefined"
+          :aria-label="profileName(profiles.current)"
           @click="navigate"
         >
           <profile-avatar :profile="profiles.current" :size="30" class="shrink-0" />

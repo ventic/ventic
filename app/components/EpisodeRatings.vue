@@ -131,7 +131,7 @@ const legend = computed(() => `linear-gradient(to right, ${mix(0)}, ${mix(0.5)},
 
     <div class="overflow-x-auto scroll-px-4 overscroll-x-contain md:scroll-px-6 no-scrollbar">
       <div class="w-max flex flex-col gap-0.5 px-4 pt-2 md:px-6" @click="open" @focusin="name" @pointerover="name">
-        <div v-if="rows.length" class="flex gap-0.5 text-label-small opacity-50" aria-hidden="true">
+        <div v-if="rows.length" class="flex gap-0.5 text-label-small opacity-60" aria-hidden="true">
           <span class="w-9 shrink-0" />
           <span v-for="n in widest" :key="n" class="w-11 shrink-0 text-center">{{ n }}</span>
         </div>

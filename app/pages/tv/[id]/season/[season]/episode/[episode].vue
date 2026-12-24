@@ -87,13 +87,13 @@ const credits = computed(() => {
                   <span v-if="episode.rating" class="flex items-center gap-1 opacity-100">
                     <v-icon :icon="mdiStar" size="14" class="text-amber-400" />
                     <span class="font-medium">{{ episode.rating.toFixed(1) }}</span>
-                    <span class="opacity-60">({{ episode.votes.toLocaleString(uiLocale()) }})</span>
+                    <span class="opacity-80">({{ episode.votes.toLocaleString(uiLocale()) }})</span>
                   </span>
                   <span v-if="episode.air">{{ dateText(episode.air) }}</span>
                   <span v-if="episode.runtime">{{ runtimeText(episode.runtime) }}</span>
                 </div>
 
-                <p class="max-w-3xl text-body-medium opacity-85">
+                <p dir="auto" class="max-w-3xl text-body-medium opacity-85">
                   {{ episode.overview || $t('No overview.') }}
                 </p>
               </div>
@@ -104,7 +104,7 @@ const credits = computed(() => {
                      people, and "Graha…" names nobody. -->
                 <dl v-if="credits.length" class="flex flex-wrap gap-x-8 gap-y-1.5 text-body-small">
                   <div v-for="row in credits" :key="row.label" class="min-w-0 flex gap-2">
-                    <dt class="shrink-0 opacity-50">
+                    <dt class="shrink-0 opacity-60">
                       {{ row.label }}
                     </dt>
                     <dd class="opacity-85">

@@ -2,6 +2,7 @@
 import type { CastSubtitle } from '~/utils/cast'
 import type { Chapter } from '~/utils/chapters'
 import type { PlayerEngine } from '~/utils/htmlvideo'
+import type { Channel } from '~/utils/iptv'
 import type { KeyAction } from '~/utils/keys'
 import type { Subtitle, SubtitleFile, SubtitleLanguage } from '~/utils/subtitles'
 import type { Media } from '~/utils/tmdb'
@@ -17,6 +18,7 @@ import {
   mdiEarHearing,
   mdiExitToApp,
   mdiFastForward10,
+  mdiFolderOpenOutline,
   mdiFormatBold,
   mdiFullscreen,
   mdiFullscreenExit,
@@ -28,6 +30,8 @@ import {
   mdiRewind10,
   mdiSkipForward,
   mdiSkipNext,
+  mdiSkipPrevious,
+  mdiSleep,
   mdiSubtitles,
   mdiSubtitlesOutline,
   mdiSurroundSound,
@@ -99,6 +103,9 @@ const props = defineProps<{
    * will scrub inside it — which is a DVR, not a bug.
    */
   live?: boolean
+  /** The channels either side of this one, and which of them it is (-1 for none). */
+  lineup?: Channel[]
+  tuned?: number
   /**
    * Open at this many seconds instead of at whatever this device remembers.
    * Set only by a cast: the film was being watched on another device, and this
@@ -108,7 +115,7 @@ const props = defineProps<{
 }>()
 
 /** Leave the player. The page owns where that goes back to — see `leave`. */
-const emit = defineEmits<{ exit: [], another: [] }>()
+const emit = defineEmits<{ exit: [], another: [], tune: [at: number] }>()
 
 /**
  * Which backend is behind these controls. Where mpv can be embedded it is;
@@ -219,7 +226,7 @@ const MENU_ROW = computed(() => `flex w-full items-center justify-between gap-2.
 const STEP_ROW = 'flex items-center justify-between gap-3 px-2.5 py-1'
 
 /** Section heading between groups of menu rows. */
-const MENU_GROUP = 'px-2.5 pb-1 pt-2.5 text-label-small uppercase opacity-45'
+const MENU_GROUP = 'px-2.5 pb-1 pt-2.5 text-label-small uppercase opacity-60'
 
 /** Explanatory line where a menu group has nothing to list. */
 const NOTE = 'px-2.5 py-2 text-body-small opacity-60'
@@ -256,6 +263,8 @@ const scrubbing = ref(false)
 /** While the volume slider is being dragged, the poll must not fight it back. */
 const volumeHeld = ref(false)
 const errorMsg = ref('')
+/** What mpv itself logged about it, under the sentence: for whoever is asked to help. */
+const errorLog = ref('')
 
 // Where the stream comes from — a fact about `props.src` and nothing else, and
 // read by everything below from the spinner's wording to what a hover may decode.
@@ -348,7 +357,11 @@ function osd(text: string, ms = 1200) {
     return
   if (native)
     return ipc(['show-text', text, ms, 0])
+  notice(text, ms)
+}
 
+/** The page's own version of it, which is also the only one before there is a picture. */
+function notice(text: string, ms: number) {
   osdText.value = text
   osdMs.value = ms
   startOsd()
@@ -437,6 +450,9 @@ const library = useLibraryStore()
 const subLang = toRef(settings, 'subLang')
 
 const { height: boxHeight } = useElementSize(boxEl)
+
+/** The second line, at the top of the picture. */
+const secondLine = useSecondSubtitle({ native, ipc, readProps })
 /**
  * The border box, for both of the two below: what has to be cleared is
  * everything that is drawn, and VueUse measures the content box unless told —
@@ -444,6 +460,8 @@ const { height: boxHeight } = useElementSize(boxEl)
  * eleven pixels *inside* the bar rather than ten above it.
  */
 const BORDER_BOX = { box: 'border-box' } as const
+/** What the title bar takes off the top of the picture, near enough: 64 is what the panels leave it too. */
+const TITLE_BAR = 64
 /** The track/speed panel, measured because the subtitles have to clear it. */
 const menuEl = ref<HTMLElement | null>(null)
 const { height: menuHeight } = useElementSize(menuEl, undefined, BORDER_BOX)
@@ -463,7 +481,7 @@ const ui = ref(true)
 
 // Which panel is open, and which tab of the subtitle one — here for the same
 // reason. The rest of the panels' code is under "Menus" below.
-type Menu = '' | 'subs' | 'audio' | 'speed'
+type Menu = '' | 'subs' | 'audio' | 'speed' | 'sleep'
 const menu = ref<Menu>('')
 const SUB_TABS = [
   { value: 'language', title: () => $t('Language') },
@@ -473,6 +491,15 @@ const SUB_TABS = [
 type SubTab = typeof SUB_TABS[number]['value']
 /** Choosing is what the subtitle panel is opened for, so it always opens there. */
 const subTab = ref<SubTab>('language')
+/** Which line the Language tab is choosing: the one at the bottom, or the second at the top. */
+const SUB_LINES = [
+  { value: 1, title: () => $t('Main') },
+  { value: 2, title: () => $t('Second language') },
+] as const
+type SubLine = typeof SUB_LINES[number]['value']
+const subLine = ref<SubLine>(1)
+/** What that line is showing, for the ticks. */
+const chosen = computed(() => subLine.value === 2 ? { sid: secondLine.sid.value, url: secondLine.url.value } : { sid: sid.value, url: activeUrl.value })
 /**
  * The tab whose rows are on screen. The first visit to a tab is one painted
  * frame behind `subTab`: the tab row answers a press at once and the rows
@@ -526,6 +553,34 @@ watch(subPos, pos => {
     ipc(['set_property', 'sub-pos', pos])
 })
 
+/**
+ * The second line's, as a share of the height from the top. Out from under the
+ * title bar while that is up, which on two of the three desktops is a hole in
+ * the very picture the line is drawn on. mpv places the *foot* of the text and
+ * keeps the rest on screen, so the room it needs is the bar and two lines of
+ * it (`sub-font-size` is for a frame 720 tall). The Appearance tab changes
+ * nothing here: it puts the bottom bar away and leaves the title bar up.
+ */
+const secondPos = computed(() => ui.value && boxHeight.value
+  ? Math.round(TITLE_BAR / boxHeight.value * 100 + (native ? settings.subs.size * 2.4 / 7.2 : 0))
+  : 0)
+watch([secondPos, secondLine.on], ([pos, on]) => {
+  if (started.value && native && on)
+    ipc(['set_property', 'secondary-sub-pos', pos])
+})
+
+/**
+ * Where a message (`osd`) starts, in pixels from the top. Nearly every one
+ * answers a button, and a button is only there with the title bar up — which
+ * hid the lot of them, on every backend. mpv counts its margin in a frame 720
+ * tall, as it does a font.
+ */
+const osdTop = computed(() => ui.value ? TITLE_BAR + 8 : 20)
+watch([osdTop, boxHeight, started], ([top, height, on]) => {
+  if (on && native && height)
+    ipc(['set_property', 'osd-margin-y', Math.round(top / height * 720)])
+})
+
 function applySubtitleStyle() {
   // The other two backends draw their cues through the page, so styling is the
   // computed below and needs no pushing — it re-renders on the same edit.
@@ -574,6 +629,8 @@ const cueText = computed(() => native
 function captioned(text: string) {
   return settings.subs.hideCaptions ? stripCaptions(text) : text
 }
+/** The second line's, on its own timing: an offset set by ear was for the other file. */
+const secondText = computed(() => native ? '' : captioned(cueAt(probed(secondLine.url.value)?.cues ?? [], position.value)))
 const cueStyle = computed(() => subtitleCss(settings.subs, boxHeight.value))
 
 /**
@@ -713,8 +770,24 @@ function setSid(id: number | 'no') {
   ipc(['set_property', 'sid', id])
 }
 
-function useTrack(t: Track) {
+async function useTrack(t: Track, line: SubLine = 1) {
+  if (line === 2) {
+    if (t.id === sid.value)
+      return osd($t('Already the main subtitles'))
+    settings.secondSub = t.lang ?? ''
+    await secondLine.show(t.id)
+    return osd($t('Second subtitles: {name}', { name: trackLabel(t) }))
+  }
+  // One track can't be both lines, and mpv leaves this one off to say so.
+  if (t.id === secondLine.sid.value)
+    await secondLine.show('no')
+  // The timing was the file's it replaces: this one is cut to the picture.
+  if (activeUrl.value) {
+    setDelay(0)
+    setSubSpeed(1)
+  }
   setSid(t.id)
+  disownSubtitle(playKey.value)
   if (t.lang)
     prefer(t.lang)
   osd($t('Subtitles: {name}', { name: trackLabel(t) }))
@@ -731,7 +804,17 @@ function prefer(code: string) {
   subLang.value = code
 }
 
-function subsOff() {
+/** What Off took away, for the key that turned it off to give back. */
+let before: { sid: number | 'no', url: string } | undefined
+
+function subsOff(line: SubLine = 1) {
+  secondLine.show('no')
+  if (line === 2) {
+    settings.secondSub = ''
+    return osd($t('Second subtitles off'))
+  }
+  if (subsOn.value)
+    before = { sid: sid.value, url: activeUrl.value }
   setSid('no')
   settings.autoSubs = false
   osd($t('Subtitles off'))
@@ -763,7 +846,9 @@ function expand(lang: SubtitleLanguage) {
     probeFiles(lang)
 }
 
-async function loadFile(file: Subtitle, lang: SubtitleLanguage) {
+async function loadFile(file: Subtitle, lang: SubtitleLanguage, line: SubLine = 1) {
+  if (line === 2)
+    return loadSecond(file, lang)
   // A file whose name named no language must not wipe the remembered one.
   if (lang.code)
     prefer(lang.code)
@@ -802,12 +887,64 @@ async function loadFile(file: Subtitle, lang: SubtitleLanguage) {
   osd($t('Subtitles: {name}', { name: lang.name }))
 }
 
-async function useLanguage(lang: SubtitleLanguage) {
-  prefer(lang.code)
+/** The same for the second line, which has no timing to reset and isn't what this film is remembered by. */
+async function loadSecond(file: Subtitle, lang: SubtitleLanguage) {
+  const read = await probe(file)
+  const list = variants.value[lang.name]
+  if (list)
+    variants.value[lang.name] = list.map(f => f.url === read.url ? read : f)
+  if (!read.cues.length || !await secondLine.load(file, lang))
+    return osd(read.error ?? $t('Unreadable'))
+  if (lang.code)
+    settings.secondSub = lang.code
+  osd($t('Second subtitles: {name}', { name: lang.name }))
+}
+
+/**
+ * Files of their own the user has put on this film. Read here and nowhere else:
+ * the webview hands over the bytes and never a path, so they reach mpv as text
+ * (`mpvSource`), and are kept with the film like any other pick.
+ *
+ * A name that says no language is taken for the one subtitles are chosen in,
+ * which is what gets an old file its codepage right and brings it back next time.
+ */
+const ownSubs = ref<{ file: Subtitle, lang: SubtitleLanguage }[]>([])
+const ownInput = ref<HTMLInputElement>()
+/** Far over any subtitle, and under what a wrong pick — the film itself — would cost to read. */
+const OWN_LIMIT = 20_000_000
+
+async function addOwnSub(event: Event) {
+  const input = event.target as HTMLInputElement
+  const picked = input.files?.[0]
+  if (!picked)
+    return
+  const code = releaseSubtitle(picked.name, videoName.value, '').code || subLang.value
+  const file: Subtitle = {
+    id: 'own',
+    url: `own:${Date.now()}`,
+    lang: code,
+    name: picked.name,
+    own: true,
+    episode: searchBy.value.episode,
+    download: async () => picked.size < OWN_LIMIT ? new Uint8Array(await picked.arrayBuffer()) : new Uint8Array(),
+  }
+  const read = await probe(file)
+  // The same file twice is a change as far as the next pick is concerned.
+  input.value = ''
+  if (!read.cues.length)
+    return osd($t('Unreadable'))
+  const lang = { code, name: code ? langName(code) : picked.name, files: [file] }
+  ownSubs.value = [{ file, lang }, ...ownSubs.value.filter(o => o.file.name !== picked.name)]
+  await loadFile(file, lang, subLine.value)
+}
+
+async function useLanguage(lang: SubtitleLanguage, line: SubLine = 1) {
+  if (line === 1)
+    prefer(lang.code)
   // A track already in the file needs no download and is cut to this release.
-  const own = embedded.value.find(t => t.lang && langName(t.lang) === lang.name)
+  const own = (line === 1 || native) && embedded.value.find(t => t.lang && langName(t.lang) === lang.name)
   if (own)
-    return useTrack(own)
+    return useTrack(own, line)
 
   // The addon's own order is the id it matched on and nothing else: the file for
   // another cut, the hearing-impaired one and the right one arrive shuffled.
@@ -816,7 +953,7 @@ async function useLanguage(lang: SubtitleLanguage) {
   const list = await probeFiles(lang)
   const pick = list[0] ?? lang.files[0]
   if (pick)
-    await loadFile(pick, lang)
+    await loadFile(pick, lang, line)
 }
 
 /** Does this file look like it belongs to what's playing? See `fitsRuntime`. */
@@ -857,12 +994,21 @@ async function chooseAudio() {
 function toggleSubs() {
   if (subsOn.value)
     return subsOff()
-  const first = embedded.value[0]
-  const mine = release.value[0]
+  // Off took both lines away, so on brings both back.
+  if (before) {
+    settings.autoSubs = true
+    setSid(before.sid)
+    activeUrl.value = before.url
+    osd($t('Subtitles on'))
+    return applySecondSub()
+  }
+  const want = subLang.value && langName(subLang.value)
+  const first = embedded.value.find(t => t.lang && langName(t.lang) === want) ?? embedded.value[0]
+  const mine = releaseSub(want) ?? release.value[0]
   if (first)
-    useTrack(first)
+    useTrack(first).then(applySecondSub)
   else if (mine)
-    loadFile(mine.file, mine.lang)
+    loadFile(mine.file, mine.lang).then(applySecondSub)
   else
     openMenu('subs')
 }
@@ -884,16 +1030,22 @@ function releaseSub(want: string) {
  * without a search and read without a download. Nothing in Settings changes —
  * the sending screen's language is not this one's preference.
  */
-async function applyHanded(h: CastSubtitle) {
+async function applyHanded(h: CastSubtitle, own = false) {
   if (h.off)
     return setSid('no')
   if (h.file) {
     const { text, lang, name } = h.file
-    const file: Subtitle = { id: 'handed', url: `handed:${Date.now()}`, lang, name, download: async () => new TextEncoder().encode(text) }
-    handed.value = [file]
-    externals.value = [file, ...externals.value]
+    const file: Subtitle = { id: 'handed', url: `handed:${Date.now()}`, lang, name, own, download: async () => new TextEncoder().encode(text) }
+    const as = { code: lang, name: langName(lang) || name || $t('Subtitles'), files: [file] }
+    if (own) {
+      ownSubs.value = [{ file, lang: as }]
+    }
+    else {
+      handed.value = [file]
+      externals.value = [file, ...externals.value]
+    }
     // No code, so the pick doesn't become this device's own language too.
-    await loadFile(file, { code: '', name: langName(lang), files: [file] })
+    await loadFile(file, { ...as, code: '' })
   }
   else if (h.track) {
     const own = embedded.value.find(t => t.lang === h.track!.lang && (t.title ?? '') === (h.track!.title ?? ''))
@@ -912,7 +1064,7 @@ async function applyHanded(h: CastSubtitle) {
 function castSubtitle(): CastSubtitle | undefined {
   if (!subsOn.value)
     return { off: true }
-  const timing = { delay: subDelay.value, speed: subSpeed.value }
+  const timing = { delay: subDelay.value, speed: subSpeed.value, hideCaptions: settings.subs.hideCaptions }
   const file = activeUrl.value ? probed(activeUrl.value) : undefined
   if (file?.text && file.cues.length)
     return file.text.length < 1_000_000 ? { file: { lang: file.lang, name: file.name, text: file.text }, ...timing } : undefined
@@ -928,9 +1080,18 @@ async function applyPreferredSub() {
     uiStore.castSubtitle = null
     return applyHanded(cast.subtitle)
   }
-  if (!settings.autoSubs || !subLang.value)
+  if (!settings.autoSubs)
     return
   const want = langName(subLang.value)
+  // The file chosen for this film or episode before — at a pick, or with its
+  // download (utils/offline): no search, no download, and no network needed.
+  const kept = playKey.value ? await keptSubtitle(playKey.value) : undefined
+  // One of their own comes ahead of the film's: whoever went and found a file
+  // had seen what the film came with.
+  if (kept?.own && (!want || !kept.lang || langName(kept.lang) === want))
+    return applyHanded({ file: kept }, true)
+  if (!want)
+    return
   const own = embedded.value.find(t => t.lang && langName(t.lang) === want)
   if (own)
     return setSid(own.id)
@@ -940,9 +1101,6 @@ async function applyPreferredSub() {
   if (mine)
     return loadFile(mine.file, mine.lang)
 
-  // The file chosen for this film or episode before — at a pick, or with its
-  // download (utils/offline): no search, no download, and no network needed.
-  const kept = playKey.value ? await keptSubtitle(playKey.value) : undefined
   if (kept && langName(kept.lang) === want)
     return applyHanded({ file: kept })
 
@@ -950,6 +1108,28 @@ async function applyPreferredSub() {
   const hit = subLanguages.value.find(l => l.name === want)
   if (hit)
     await useLanguage(hit)
+}
+
+/**
+ * And the second line, where one is wanted: in the same order, but never at
+ * the price of a download — a language set weeks ago is not a request to spend
+ * one of today's on this film.
+ */
+async function applySecondSub() {
+  if (!settings.autoSubs || !settings.secondSub || secondLine.on.value)
+    return
+  const want = langName(settings.secondSub)
+  const own = native && embedded.value.find(t => t.lang && langName(t.lang) === want && t.id !== sid.value)
+  if (own)
+    return secondLine.show(own.id)
+  const mine = releaseSub(want)
+  if (mine)
+    return void ((await probe(mine.file)).cues.length && secondLine.load(mine.file, mine.lang))
+  await fetchExternals()
+  const hit = subLanguages.value.find(l => l.name === want)
+  const free = hit && (await probeFiles(hit)).find(f => f.cues.length && f.url !== activeUrl.value)
+  if (free)
+    await secondLine.load(free, hit)
 }
 
 // ---------------------------------------------------------------------------
@@ -961,6 +1141,7 @@ const MENU_TITLES: Record<Exclude<Menu, ''>, () => string> = {
   subs: () => $t('Subtitles'),
   audio: () => $t('Audio'),
   speed: () => $t('Playback speed'),
+  sleep: () => $t('Sleep timer'),
 }
 const menuTitle = computed(() => menu.value ? MENU_TITLES[menu.value]() : '')
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
@@ -985,6 +1166,7 @@ function openMenu(name: Exclude<Menu, ''>) {
     return closeMenu()
   menu.value = name
   subTab.value = 'language'
+  subLine.value = 1
   pane.value = 'language'
   built.clear()
   built.add('language')
@@ -1084,28 +1266,20 @@ function toggleFullscreen() {
 }
 
 // ---------------------------------------------------------------------------
-// The frame loop. Two jobs have to happen per frame and this is the only place
-// either can: advance the clock so the seek bar moves at 60fps rather than
-// stepping once per poll, and put mpv's window where the box is. The second
-// half is `useNativeSurface` — none of it is about playback, and the two shims
-// have no surface to chase.
+// The clock, and the surface. The clock runs on between polls, so the cues land
+// on time and the seek bar moves on its own; and where mpv has a window, it is
+// put where the box is, every frame, since the page can move under it at any
+// time. That half is `useNativeSurface` — none of it is about playback.
 // ---------------------------------------------------------------------------
 const surface = useNativeSurface(boxEl, overlay)
 const { waitForBox } = surface
 
 let rafId = 0
-let lastFrame = 0
+let lastTick = 0
 
-/**
- * One loop for both jobs that have to happen per frame: push geometry when it
- * actually changed (the string compare keeps it to one IPC call per real
- * change), and advance the clock so the seek bar moves at 60fps instead of
- * stepping once per poll.
- */
-function frame(now: number) {
-  rafId = requestAnimationFrame(frame)
-  const dt = lastFrame ? Math.min(0.25, (now - lastFrame) / 1000) : 0
-  lastFrame = now
+function runClock(now: number) {
+  const dt = lastTick ? Math.min(0.25, (now - lastTick) / 1000) : 0
+  lastTick = now
 
   if (!started.value)
     return
@@ -1113,7 +1287,7 @@ function frame(now: number) {
   // The <video> carries the real clock and reading it costs nothing, so its
   // position is taken rather than interpolated — the cues are drawn off this,
   // and a guess between polls would leave them up to 0.4s off the picture.
-  // ExoPlayer's clock is a bridge call away, which is too much per frame, so
+  // ExoPlayer's clock is a bridge call away, which is too much this often, so
   // that one runs forward and lets the poll correct it as mpv's does.
   const clock = exo ? undefined : videoEl.value?.currentTime
   if (clock != null) {
@@ -1123,12 +1297,26 @@ function frame(now: number) {
   else if (!paused.value && !buffering.value && !scrubbing.value && duration.value) {
     position.value = Math.min(duration.value, position.value + dt * speed.value)
   }
+}
 
-  // Neither shim has a surface to chase: the bars stack in CSS and the picture
-  // is laid out by the page like anything else.
-  if (native)
+function frame(now: number) {
+  rafId = requestAnimationFrame(frame)
+  runClock(now)
+  // The page's own <video> has no surface to chase: it is laid out by the page
+  // like anything else. The string compare keeps this to one call per change.
+  if (native && started.value)
     surface.push()
 }
+
+/**
+ * Android has no surface to chase either, and there the loop itself was the
+ * cost: a page that asks for the next frame is given one, sixty times a second
+ * for the whole film, and a WebView's frame is the app's window drawn again over
+ * the picture — on a television, by a GPU with nothing to spare — with not one
+ * pixel in it changed. A timer moves the same clock and asks for no frame. Often
+ * enough for a cue to be on time, and the page is drawn when one is.
+ */
+const { pause: stopClock, resume: startClock } = useIntervalFn(() => runClock(performance.now()), 50, { immediate: false })
 
 // `poll` is a hoisted function declaration, so wiring the interval up here (of
 // necessity, since start/stopPlayer below drive it) is safe.
@@ -1281,6 +1469,31 @@ useIntervalFn(() => {
 }, TICK * 1000)
 
 // ---------------------------------------------------------------------------
+// The sleep timer — utils/sleep.ts, which ends the same way as the above.
+// ---------------------------------------------------------------------------
+const { sleep, sleepText, setSleep, sleepIn } = useSleepTimer({ started, ended, osd, exit: () => emit('exit') })
+
+// ---------------------------------------------------------------------------
+// The close button, which keeps the app running in the tray (app.vue). A film
+// waits there where it was, and goes on downloading; one still opening is asked
+// again once it is open (`loaded`), since mpv hears nothing before that. A
+// channel has nothing to wait for, and paused it would hold the one stream many
+// subscriptions allow.
+// ---------------------------------------------------------------------------
+watch(() => uiStore.inTray && started.value, gone => {
+  if (gone && props.live)
+    emit('exit')
+  else if (gone && !paused.value)
+    togglePlay()
+})
+
+/** One frame on, or back, pausing — a sign on a door, a face in a crowd. mpv's own, and only mpv's. */
+function stepFrame(command: 'frame-step' | 'frame-back-step') {
+  if (native)
+    ipc([command])
+}
+
+// ---------------------------------------------------------------------------
 // The sound against the picture. mpv's `audio-delay`, which a fresh mpv starts
 // at zero — so it is this file's, like the subtitle delay. Neither ExoPlayer
 // nor a <video> can hold the sound back, so the panel only offers it to mpv.
@@ -1384,7 +1597,41 @@ function toChapter(by: 1 | -1) {
 /** The seek bar's bubble: the time, and the chapter it is in where it has a name. */
 function seekLabel(v: number) {
   const name = chapterAt(chapters.value, v, duration.value)?.title
-  return name ? `${fmt(v)} · ${name}` : fmt(v)
+  return name ? `${playtime(v)} · ${name}` : playtime(v)
+}
+
+// ---------------------------------------------------------------------------
+// Channel up and down. The list is Live TV's, in the order it was left in, and
+// the page is what goes to the next one: a channel is another URL, so it is
+// another player, exactly as the next episode is.
+// ---------------------------------------------------------------------------
+const zappable = computed(() => (props.tuned ?? -1) >= 0 && (props.lineup?.length ?? 0) > 1)
+
+/** The channel being stepped to, while the presses are still coming. */
+let aim = -1
+
+/**
+ * Only once the presses stop. Every channel opened on the way past is a stream
+ * asked for and thrown away, and a subscription that allows one at a time
+ * answers the last of them with a refusal.
+ */
+const tuneIn = useDebounceFn(() => {
+  if (aim >= 0)
+    emit('tune', aim)
+  aim = -1
+}, 400)
+
+function zap(by: 1 | -1) {
+  if (!zappable.value)
+    return
+  const list = props.lineup!
+  aim = ((aim < 0 ? props.tuned! : aim) + by + list.length) % list.length
+  const name = list[aim]!.name
+  if (started.value)
+    osd(name, 2000)
+  else
+    notice(name, 2000)
+  tuneIn()
 }
 
 const chapterMarks = computed(() => chapters.value.map(c => c.time).filter(t => t > 0))
@@ -1402,7 +1649,8 @@ const nowPlaying = computed(() => started.value
       subtitle: props.season && props.episode ? `S${props.season} E${props.episode}` : props.year ?? '',
       art: posterUrl(props.media?.poster, 'w342') ?? '',
       playing: !paused.value,
-      can_next: !!props.next,
+      can_next: !!props.next || zappable.value,
+      can_previous: zappable.value,
     }
   : null)
 
@@ -1416,7 +1664,7 @@ watch(nowPlaying, publish, { deep: true })
 // across a stall it could not see.
 useIntervalFn(() => started.value && !paused.value && publish(), 5000)
 
-interface MediaCommand { action: 'play' | 'pause' | 'toggle' | 'stop' | 'next' | 'seek' | 'to', by?: number, at?: number }
+interface MediaCommand { action: 'play' | 'pause' | 'toggle' | 'stop' | 'next' | 'previous' | 'seek' | 'to', by?: number, at?: number }
 
 function nextEpisode() {
   if (props.next)
@@ -1424,6 +1672,8 @@ function nextEpisode() {
 }
 
 function onMediaCommand(c: MediaCommand) {
+  if (zappable.value && (c.action === 'next' || c.action === 'previous'))
+    return zap(c.action === 'next' ? 1 : -1)
   noteActivity()
   if (!started.value)
     return
@@ -1450,6 +1700,9 @@ const MEDIA_KEYS: Record<string, () => void> = {
   MediaPause: () => onMediaCommand({ action: 'pause' }),
   MediaStop: () => onMediaCommand({ action: 'stop' }),
   MediaTrackNext: () => onMediaCommand({ action: 'next' }),
+  MediaTrackPrevious: () => onMediaCommand({ action: 'previous' }),
+  ChannelUp: () => zap(1),
+  ChannelDown: () => zap(-1),
   MediaFastForward: () => onMediaCommand({ action: 'seek', by: 10 }),
   MediaRewind: () => onMediaCommand({ action: 'seek', by: -10 }),
 }
@@ -1462,6 +1715,7 @@ async function startPlayer() {
     return
   busy.value = true
   errorMsg.value = ''
+  errorLog.value = ''
   ended.value = false
   try {
     if (!props.src)
@@ -1502,6 +1756,13 @@ async function startPlayer() {
           ? $t('The device this was cast from answered HTTP {status}. It may have stopped serving the film.', { status: probe.status })
           : $t('The device this was cast from couldn\'t be reached. Check it is still on and on this network.')
       }
+      else if (props.live) {
+        // Nothing was searched for, so there is nothing to search again: it is a
+        // row in somebody's playlist, and a good part of any playlist is dead.
+        errorMsg.value = probe.status
+          ? $t('This channel answered HTTP {status}. It may be off the air, or your playlist may be out of date.', { status: probe.status })
+          : $t('This channel could not be reached.')
+      }
       else {
         // Debrid links are minted per request and go stale; searching again is
         // what mints a fresh one, so that's what the message has to ask for.
@@ -1534,7 +1795,9 @@ async function startPlayer() {
     sid.value = 'no'
     aid.value = 'no'
     activeUrl.value = ''
+    before = undefined
     subText.value = ''
+    secondLine.forget()
     chapters.value = []
     audioDelay.value = 0 // a fresh mpv starts in step
     forgetLayout() // a fresh mpv carries no filters either
@@ -1567,7 +1830,9 @@ async function startPlayer() {
   }
   catch (e) {
     started.value = false
-    errorMsg.value = String(e)
+    errorMsg.value = String(e) === 'no-mpv'
+      ? $t('Ventic plays films with mpv, and this computer doesn\'t have it. Install mpv with your package manager, then try again.')
+      : String(e)
   }
   finally {
     busy.value = false
@@ -1596,7 +1861,7 @@ async function restart() {
 // Polling: playback props, plus a liveness check so a dead mpv reports itself
 // instead of leaving a black rectangle behind.
 // ---------------------------------------------------------------------------
-const POLLED = ['pause', 'paused-for-cache', 'duration', 'time-pos', 'demuxer-cache-time', 'volume', 'mute', 'speed', 'mouse-pos', 'sub-text', 'audio-params/channels', 'audio-params/channel-count', 'aid']
+const POLLED = ['pause', 'paused-for-cache', 'duration', 'time-pos', 'demuxer-cache-time', 'volume', 'mute', 'speed', 'mouse-pos', 'sub-text', 'audio-params/channels', 'audio-params/channel-count', 'aid', 'current-ao']
 
 let tick = 0
 let lastMouse = ''
@@ -1606,9 +1871,13 @@ async function poll() {
   if (!started.value)
     return
 
-  // Every ~2s, confirm mpv is still alive and remember where we are.
-  if (++tick % 10 === 0) {
+  // Where we are, every ten seconds: pausing, leaving and mpv going down write it
+  // down as they happen, so this is for an app that goes down with it. Each one is
+  // the whole history written to storage again.
+  if (++tick % 50 === 0)
     saveProgress()
+  // Every ~2s, confirm mpv is still alive.
+  if (tick % 10 === 0) {
     const st = native
       ? await invoke<{ running: boolean, log_tail: string | null }>('player_status').catch(() => null)
       : engine?.status() ?? null
@@ -1630,7 +1899,10 @@ async function poll() {
           library.finish(props.media, props.season, props.episode)
       }
       else {
-        errorMsg.value = st.log_tail?.trim() || (native ? $t('mpv exited unexpectedly.') : $t('Playback stopped unexpectedly.'))
+        saveProgress()
+        const said = hostsOnly(st.log_tail?.trim() ?? '')
+        errorLog.value = native ? said : ''
+        errorMsg.value = (!native && said) || $t('Playback stopped unexpectedly.')
       }
       return
     }
@@ -1687,7 +1959,7 @@ async function poll() {
   cacheEnd.value = typeof p['demuxer-cache-time'] === 'number' ? p['demuxer-cache-time'] : 0
   subText.value = typeof p['sub-text'] === 'string' ? p['sub-text'] : ''
 
-  // The rAF loop runs the clock between polls; only correct it once it has
+  // `runClock` moves it on between polls; only correct it once it has
   // really drifted, so the bar never stutters backwards a frame.
   if (!scrubbing.value && typeof p['time-pos'] === 'number' && Math.abs(p['time-pos'] - position.value) > 0.4)
     position.value = p['time-pos']
@@ -1715,6 +1987,13 @@ async function poll() {
     typeof p['audio-params/channel-count'] === 'number' ? p['audio-params/channel-count'] : 0,
   )
 
+  // Sound going nowhere: the output was unplugged, or switched, and nothing
+  // opened in its place at that moment (`--audio-fallback-to-null`). mpv looks
+  // only when asked, so ask until the headphones are back. A look that finds
+  // nothing costs the picture nothing.
+  if (p['current-ao'] === 'null' && tick % 10 === 0)
+    ipc(['ao-reload'])
+
   // Tracks only exist once mpv has the file open, and a duration is the first
   // sign of that.
   if (!loaded && duration.value > 0) {
@@ -1723,13 +2002,23 @@ async function poll() {
     applyAudio()
     applyFill()
     readProps(['chapter-list']).then(c => (chapters.value = readChapters(c?.['chapter-list'])))
+    // Half the channels on an IPTV list are 1080i, which on a computer's screen
+    // is every moving edge drawn as a comb. 'auto' works on frames that say they
+    // are interlaced and leaves a film alone. Asked for here rather than on the
+    // command line, where an mpv too old to know 'auto' would refuse to start.
+    if (native)
+      ipc(['set_property', 'deinterlace', 'auto'])
     await refreshTracks()
-    applyPreferredSub()
+    applyPreferredSub().then(applySecondSub)
     const saved = props.startAt || (props.media ? library.resumeAt(props.media, props.season, props.episode) : 0)
-    if (saved) {
+    // Not past the end of what is playing: a sample, or somebody's short cut, in
+    // place of the film was over as it opened, and the film marked as watched.
+    if (saved && saved < duration.value) {
       seekTo(saved)
-      osd($t('Resumed at {time}', { time: fmt(saved) }), 2500)
+      osd($t('Resumed at {time}', { time: playtime(saved) }), 2500)
     }
+    if (uiStore.inTray && !paused.value)
+      togglePlay()
   }
   // A track playing is the first sign there are tracks to choose between, and
   // not the length: ExoPlayer can know that a beat before it lists them, and
@@ -1755,7 +2044,7 @@ function seekTo(t: number) {
 
 function seekBy(delta: number) {
   seekTo(position.value + delta)
-  osd(`${fmt(position.value)} / ${fmt(duration.value)}`)
+  osd(`${playtime(position.value)} / ${playtime(duration.value)}`)
 }
 
 function setVolume(v: number) {
@@ -2032,6 +2321,8 @@ const ACTIONS: Record<KeyAction, () => void> = {
   audioDelayForward: () => native && setAudioDelay(audioDelay.value + 0.05),
   prevChapter: () => toChapter(-1),
   nextChapter: () => toChapter(1),
+  frameBack: () => stepFrame('frame-back-step'),
+  frameForward: () => stepFrame('frame-step'),
   fill: toggleFill,
   slower: () => setSpeed(speedStep(-1)),
   faster: () => setSpeed(speedStep(1)),
@@ -2049,6 +2340,21 @@ function focusChrome() {
   nextTick(() => playBtn.value?.focus())
 }
 
+/**
+ * Up and down on a television's remote change the channel, as they do on the
+ * television itself — plenty of remotes have no channel keys. OK is what brings
+ * the bar up, and from there the arrows are the bar's again. The chapter keys
+ * do it everywhere, a channel having no chapters.
+ */
+function zapFor(e: KeyboardEvent) {
+  if (!zappable.value || menu.value)
+    return 0
+  if (tv && !focused.value && (e.key === 'ArrowUp' || e.key === 'ArrowDown'))
+    return e.key === 'ArrowUp' ? 1 : -1
+  const action = keyed.value[chord(e)]
+  return action === 'nextChapter' ? 1 : action === 'prevChapter' ? -1 : 0
+}
+
 function onKey(e: KeyboardEvent) {
   if (isTypingTarget(e.target as HTMLElement | null))
     return
@@ -2063,11 +2369,15 @@ function onKey(e: KeyboardEvent) {
     return
   }
 
-  // Read before `noteActivity` puts the chrome up.
-  const bare = !ui.value
-  noteActivity()
-  if (!started.value)
+  // Before the check for a picture below: a channel that won't open is the one
+  // most worth stepping past, and a playlist is full of them. And without the
+  // bars, whose title is still the channel being left.
+  const by = zapFor(e)
+  if (by) {
+    e.preventDefault()
+    zap(by)
     return
+  }
 
   // Whatever has focus: these keys mean one thing only.
   const media = MEDIA_KEYS[e.key]
@@ -2076,6 +2386,12 @@ function onKey(e: KeyboardEvent) {
     media()
     return
   }
+
+  // Read before `noteActivity` puts the chrome up.
+  const bare = !ui.value
+  noteActivity()
+  if (!started.value)
+    return
 
   // Remote control. Once a control has focus, the keys it would use are its
   // own: the browser clicks it on Enter or space, and the d-pad plugin does the
@@ -2287,6 +2603,7 @@ async function listenToNativeMouse() {
 
 watch(() => props.src, src => {
   dropThumbs() // a different file, and the buckets meant seconds into the old one
+  ownSubs.value = []
   if (src)
     restart()
   else
@@ -2313,7 +2630,10 @@ onMounted(() => {
   // mpv opens is already the right size at any scale but 100%.
   if (native)
     surface.readScale()
-  rafId = requestAnimationFrame(frame)
+  if (exo)
+    startClock()
+  else
+    rafId = requestAnimationFrame(frame)
   listenToNativeMouse()
   listenToMediaControls()
   holdMediaKeys(true) // Android's: see MainActivity, which hands them to `MEDIA_KEYS`
@@ -2324,6 +2644,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   cancelAnimationFrame(rafId)
+  stopClock()
   document.documentElement.classList.remove('ventic-video')
   mounted = false
   nativeMouse.forEach(off => off())
@@ -2345,29 +2666,29 @@ onBeforeUnmount(() => {
     engine?.stop()
 })
 
-function fmt(s: number) {
-  if (!Number.isFinite(s) || s < 0)
-    s = 0
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const sec = Math.floor(s % 60)
-  const mm = h > 0 ? String(m).padStart(2, '0') : String(m)
-  return `${h > 0 ? `${h}:` : ''}${mm}:${String(sec).padStart(2, '0')}`
-}
-
 /**
- * The clock the bottom bar draws, held still while the bar is hidden.
+ * The clock the bottom bar draws: held still while the bar is hidden, and moved
+ * only as far as anyone can see while it isn't.
  *
- * `frame` moves `position` every frame, and everything in the bar read it — so
+ * `position` moves many times a second, and everything in the bar read it — so
  * the bar re-rendered at the full frame rate for the whole film, both sliders
  * and every tooltip with it, while nobody could see it. Hidden, this reads
  * nothing but `ui` and hands back what it last showed, so the ticking clock is
  * no dependency of the bar at all. Held rather than zeroed, so the bar sliding
  * away still says where it was. The cues read `position` themselves.
+ *
+ * Showing, it steps by a four-thousandth of the film, which is under a pixel of
+ * any seek bar: once a second for a film, four times for a sitcom. Whole
+ * fractions of a second, so the figures beside the bar still turn on time.
  */
-const clock = computed<number>(held => ui.value ? position.value : held ?? position.value)
+const clock = computed<number>(held => {
+  if (!ui.value && held != null)
+    return held
+  const steps = Math.min(60, Math.max(1, Math.ceil(4000 / (duration.value || Infinity))))
+  return Math.floor(position.value * steps) / steps
+})
 
-const remaining = computed(() => duration.value ? `-${fmt((duration.value - clock.value) / speed.value)}` : '')
+const remaining = computed(() => duration.value ? `-${playtime((duration.value - clock.value) / speed.value)}` : '')
 
 /**
  * The codec of the picture on screen, by mpv's name for it — so a cast can be
@@ -2434,11 +2755,19 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
     >
       <span class="inline-block whitespace-pre-line rounded px-1.5" :style="cueStyle">{{ cueShown }}</span>
     </div>
+    <div
+      v-if="secondText"
+      class="pointer-events-none absolute inset-x-0 px-[6%] text-center leading-tight"
+      :style="{ top: `${secondPos + 4}%`, right: tv && menu ? '26rem' : undefined }"
+    >
+      <span class="inline-block whitespace-pre-line rounded px-1.5" :style="cueStyle">{{ secondText }}</span>
+    </div>
 
     <!-- The same notices mpv would `show-text`, for the backend that can't. -->
     <div
       v-if="osdText"
-      class="pointer-events-none absolute left-1/2 top-6 rounded-lg bg-black/72 px-3 py-1.5 text-body-medium -translate-x-1/2"
+      class="pointer-events-none absolute left-1/2 rounded-lg bg-black/72 px-3 py-1.5 text-body-medium -translate-x-1/2"
+      :style="{ top: `${osdTop}px` }"
     >
       {{ osdText }}
     </div>
@@ -2501,7 +2830,11 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
       @pointerenter="hovering = true"
       @pointerleave="hovering = false"
     >
-      <button v-tooltip:top="$t('Back 10s (j)')" :class="SEEK_BTN" :disabled="!started" @click="seekBy(-10)">
+      <!-- Two taps on a side still seek a channel, so its buttons can be these. -->
+      <button v-if="zappable" :aria-label="$t('Previous channel')" :class="SEEK_BTN" @click="zap(-1)">
+        <v-icon :icon="mdiSkipPrevious" size="26" />
+      </button>
+      <button v-else v-tooltip:top="$t('Back 10s (j)')" :class="SEEK_BTN" :disabled="!started" @click="seekBy(-10)">
         <v-icon :icon="mdiRewind10" size="26" />
       </button>
       <button
@@ -2513,7 +2846,10 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
       >
         <v-icon :icon="paused ? mdiPlay : mdiPause" size="38" />
       </button>
-      <button v-tooltip:top="$t('Forward 10s (l)')" :class="SEEK_BTN" :disabled="!started" @click="seekBy(10)">
+      <button v-if="zappable" :aria-label="$t('Next channel')" :class="SEEK_BTN" @click="zap(1)">
+        <v-icon :icon="mdiSkipNext" size="26" />
+      </button>
+      <button v-else v-tooltip:top="$t('Forward 10s (l)')" :class="SEEK_BTN" :disabled="!started" @click="seekBy(10)">
         <v-icon :icon="mdiFastForward10" size="26" />
       </button>
     </div>
@@ -2523,7 +2859,7 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
       v-if="centre"
       :key="centre"
       data-cut
-      class="absolute left-1/2 top-1/2 flex items-center gap-2.5 border -translate-x-1/2 -translate-y-1/2"
+      class="absolute left-1/2 top-1/2 w-max flex items-center gap-2.5 border -translate-x-1/2 -translate-y-1/2"
       :class="[
         SURFACE,
         centre === 'stalled'
@@ -2536,7 +2872,10 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
         <div class="text-title-small">
           {{ $t('Playback failed') }}
         </div>
-        <pre class="max-h-32.5 max-w-full overflow-auto whitespace-pre-wrap text-left text-label-small font-mono opacity-70">{{ errorMsg }}</pre>
+        <div class="max-h-32.5 max-w-full overflow-auto text-body-medium wrap-anywhere opacity-80">
+          {{ errorMsg }}
+        </div>
+        <pre v-if="errorLog" class="max-h-32.5 max-w-full overflow-auto whitespace-pre-wrap text-left text-label-small font-mono opacity-70">{{ errorLog }}</pre>
         <div class="flex flex-wrap justify-center gap-2">
           <button :class="BTN" :disabled="busy" @click="startPlayer">
             <v-icon :icon="mdiReload" size="18" /> {{ $t('Retry') }}
@@ -2546,6 +2885,9 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
                release that never sent its details. Offer the other fix too. -->
           <button v-if="pickable" :class="BTN" :disabled="busy" @click="emit('another')">
             <v-icon :icon="mdiSwapHorizontal" size="18" /> {{ $t('Try a different release') }}
+          </button>
+          <button v-if="zappable" :class="BTN" @click="zap(1)">
+            <v-icon :icon="mdiSkipNext" size="18" /> {{ $t('Next channel') }}
           </button>
         </div>
       </template>
@@ -2575,12 +2917,15 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
         <div class="text-title-small">
           {{ $t('Playback finished') }}
         </div>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap justify-center gap-2">
           <!-- First in the DOM so it is where the d-pad lands, and where Enter
                goes without moving: after an episode, next is what you want. -->
           <nuxt-link v-if="next" replace :class="BTN" :to="next.to">
             <v-icon :icon="mdiSkipNext" size="18" /> {{ next.label }}<span v-if="countdown" class="tabular-nums opacity-70">&nbsp;· {{ countdown }}</span>
           </nuxt-link>
+          <button v-if="zappable" :class="BTN" @click="zap(1)">
+            <v-icon :icon="mdiSkipNext" size="18" /> {{ $t('Next channel') }}
+          </button>
           <button :class="BTN" :disabled="busy" @click="startPlayer">
             <v-icon :icon="mdiReload" size="18" /> {{ $t('Play again') }}
           </button>
@@ -2610,18 +2955,20 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
     </div>
 
     <!-- Skip the intro or the credits. Up whether or not the chrome is — that
-         is the whole point of it — so it is a cutout of its own, and it rides
-         above the bar while the bar is there. Not under an open panel, which
-         holds the same corner. Touching it doesn't put the bars up — not on
-         the press, and not as a hover either, which a finger is too at the
-         start of a tap: either lifted it out from under the finger before
-         the tap's click arrived, and on a phone it could not be pressed. -->
+         is the whole point of it — so it is a cutout of its own, and it sits
+         above where the bar goes whether or not the bar is there. It used to
+         come down into the empty corner, and a mouse setting off towards it
+         brought the bar up and the button with it: the click landed on the
+         zoom button that took its place. Not under an open panel, which holds
+         the same corner. Touching it doesn't put the bars up — not on the
+         press, and not as a hover either, which a finger is too at the start
+         of a tap. -->
     <button
       v-if="skip && started && !centre && !menu"
       data-cut
       class="absolute right-4 flex items-center gap-2 border rounded-full px-4 py-2.5 text-label-large"
       :class="SURFACE"
-      :style="{ bottom: `${ui && !styling ? barHeight + 16 : 24}px` }"
+      :style="{ bottom: `${barHeight + 16}px` }"
       @pointerdown.stop
       @click="skipPart"
       @pointerenter="hovering = $event.pointerType === 'mouse'"
@@ -2652,8 +2999,13 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
         ref="menuEl"
         data-cut
         data-dpad-scope
-        class="absolute right-4 flex flex-col overflow-hidden border rounded-xl"
-        :class="[SURFACE, tv ? 'top-4 w-100' : 'w-90']"
+        class="absolute flex flex-col overflow-hidden border rounded-xl"
+        :class="[
+          SURFACE,
+          // On a television it covers the title bar's figures, so it reaches as
+          // far right as they do. The narrowest phones are no wider than it is.
+          tv ? 'right-3 top-4 w-100' : 'right-4 w-90 max-w-[calc(100%-2rem)]',
+        ]"
         :style="{
           bottom: `${menuBottom}px`,
           // A phone held sideways is 395px tall with two bars in it, so a
@@ -2714,6 +3066,24 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
               <span>{{ v === 1 ? $t('Normal') : `${v}×` }}</span>
               <v-icon v-if="speed === v" :icon="mdiCheck" size="16" />
             </button>
+          </template>
+
+          <template v-else-if="menu === 'sleep'">
+            <button :class="[MENU_ROW, sleep === null && 'text-primary']" @click="setSleep(null)">
+              <span>{{ $t('Off') }}</span>
+              <v-icon v-if="sleep === null" :icon="mdiCheck" size="16" />
+            </button>
+            <button v-for="m in SLEEP_MINUTES" :key="m" :class="MENU_ROW" @click="sleepIn(m)">
+              {{ $t('{count} min', { count: m }) }}
+            </button>
+            <!-- A channel has no end to wait for. -->
+            <button v-if="!live" :class="[MENU_ROW, sleep === 'end' && 'text-primary']" @click="setSleep('end')">
+              <span>{{ $t('When this ends') }}</span>
+              <v-icon v-if="sleep === 'end'" :icon="mdiCheck" size="16" />
+            </button>
+            <p :class="NOTE">
+              {{ typeof sleep === 'number' ? $t('Stopping in {time}.', { time: sleepText }) : $t('Saves your place and closes the film, so the screen can sleep too.') }}
+            </p>
           </template>
 
           <template v-else-if="menu === 'audio'">
@@ -2898,28 +3268,79 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
             </div>
 
             <div v-show="pane === 'language'">
-              <button :class="[MENU_ROW, !subsOn && 'text-primary']" @click="subsOff">
+              <!-- One list, two lines of subtitles to choose from it for. -->
+              <div class="flex gap-1 px-1 pb-1 pt-1.5">
+                <button
+                  v-for="s in SUB_LINES"
+                  :key="s.value"
+                  class="min-w-0 flex-1 truncate border border-white/12 rounded-full px-2 text-label-medium transition-colors duration-120"
+                  :class="[
+                    big ? 'py-2' : 'py-1',
+                    subLine === s.value ? 'bg-white/14 text-white' : 'bg-transparent text-white/60 hover:bg-white/9 hover:text-white',
+                  ]"
+                  :aria-pressed="subLine === s.value"
+                  @click="subLine = s.value"
+                >
+                  {{ s.title() }}
+                </button>
+              </div>
+              <p v-if="subLine === 2" :class="NOTE">
+                {{ $t('A second line at the top of the picture, for learning a language or for two people who read different ones.') }}
+              </p>
+              <button :class="[MENU_ROW, chosen.sid === 'no' && !chosen.url && 'text-primary']" @click="subsOff(subLine)">
                 <span class="flex items-center gap-3">
                   <v-icon :icon="mdiCancel" size="22" /> {{ $t('Off') }}
                 </span>
-                <v-icon v-if="!subsOn" :icon="mdiCheck" size="16" />
+                <v-icon v-if="chosen.sid === 'no' && !chosen.url" :icon="mdiCheck" size="16" />
               </button>
 
-              <template v-if="embedded.length">
+              <!-- Not on a television, which has nothing to choose a file with. -->
+              <template v-if="!tv">
+                <input
+                  ref="ownInput"
+                  type="file"
+                  :accept="exo ? undefined : '.srt,.vtt,.ass,.ssa,.zip'"
+                  class="hidden"
+                  @change="addOwnSub"
+                >
+                <button :class="MENU_ROW" @click="ownInput?.click()">
+                  <span class="flex items-center gap-3">
+                    <v-icon :icon="mdiFolderOpenOutline" size="22" /> {{ $t('Choose a file…') }}
+                  </span>
+                </button>
+                <button
+                  v-for="o in ownSubs"
+                  :key="o.file.url"
+                  :class="[MENU_ROW, chosen.url === o.file.url && 'text-primary']"
+                  @click="loadFile(o.file, o.lang, subLine)"
+                >
+                  <span class="min-w-0 flex flex-1 items-center gap-3">
+                    <lang-flag :code="o.lang.code" />
+                    <span class="min-w-0">
+                      <span class="block truncate">{{ o.lang.name }}</span>
+                      <span v-if="o.lang.code" class="block truncate text-label-small opacity-60">{{ o.file.name }}</span>
+                    </span>
+                  </span>
+                  <v-icon v-if="chosen.url === o.file.url" class="shrink-0" :icon="mdiCheck" size="16" />
+                </button>
+              </template>
+
+              <!-- Only mpv can draw two of the file's own at once. -->
+              <template v-if="embedded.length && (subLine === 1 || native)">
                 <p :class="MENU_GROUP">
                   {{ $t('In this file') }}
                 </p>
                 <button
                   v-for="t in embedded"
                   :key="t.id"
-                  :class="[MENU_ROW, sid === t.id && 'text-primary']"
-                  @click="useTrack(t)"
+                  :class="[MENU_ROW, chosen.sid === t.id && 'text-primary']"
+                  @click="useTrack(t, subLine)"
                 >
                   <span class="flex min-w-0 items-center gap-3">
                     <lang-flag :code="t.lang" />
                     <span class="truncate">{{ trackLabel(t) }}</span>
                   </span>
-                  <v-icon v-if="sid === t.id" class="shrink-0" :icon="mdiCheck" size="16" />
+                  <v-icon v-if="chosen.sid === t.id" class="shrink-0" :icon="mdiCheck" size="16" />
                 </button>
               </template>
 
@@ -2931,18 +3352,18 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
                 <button
                   v-for="r in release"
                   :key="r.file.url"
-                  :class="[MENU_ROW, activeUrl === r.file.url && 'text-primary']"
-                  @click="loadFile(r.file, r.lang)"
+                  :class="[MENU_ROW, chosen.url === r.file.url && 'text-primary']"
+                  @click="loadFile(r.file, r.lang, subLine)"
                 >
                   <span class="min-w-0 flex flex-1 items-center gap-3">
                     <lang-flag :code="r.lang.code" />
                     <span class="min-w-0">
                       <span class="block truncate">{{ r.lang.name }}</span>
                       <!-- The file's own name, since here we actually have one. -->
-                      <span class="block truncate text-label-small opacity-45">{{ r.file.name }}</span>
+                      <span class="block truncate text-label-small opacity-60">{{ r.file.name }}</span>
                     </span>
                   </span>
-                  <v-icon v-if="activeUrl === r.file.url" class="shrink-0" :icon="mdiCheck" size="16" />
+                  <v-icon v-if="chosen.url === r.file.url" class="shrink-0" :icon="mdiCheck" size="16" />
                 </button>
               </template>
 
@@ -2967,15 +3388,15 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
                 <div class="flex items-center gap-0.5">
                   <button
                     class="min-w-0 flex-1"
-                    :class="[MENU_ROW, l.files.some(f => f.url === activeUrl) && 'text-primary']"
-                    @click="useLanguage(l)"
+                    :class="[MENU_ROW, l.files.some(f => f.url === chosen.url) && 'text-primary']"
+                    @click="useLanguage(l, subLine)"
                   >
                     <span class="flex min-w-0 items-center gap-3">
                       <lang-flag :code="l.code" />
                       <span class="truncate">{{ l.name }}</span>
                     </span>
                     <v-progress-circular v-if="probing === l.name" indeterminate size="13" width="2" />
-                    <span v-else class="text-label-small opacity-45">{{ l.files.length }}</span>
+                    <span v-else class="text-label-small opacity-60">{{ l.files.length }}</span>
                   </button>
                   <button
                     v-if="l.files.length > 1"
@@ -2995,8 +3416,8 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
                   <button
                     v-for="f in variants[l.name] ?? []"
                     :key="f.url"
-                    class="pl-11" :class="[MENU_ROW, activeUrl === f.url && 'text-primary']"
-                    @click="loadFile(f, l)"
+                    class="pl-11" :class="[MENU_ROW, chosen.url === f.url && 'text-primary']"
+                    @click="loadFile(f, l, subLine)"
                   >
                     <span class="min-w-0 flex-1">
                       <span class="block truncate opacity-80">{{ fileLabel(f) }}</span>
@@ -3004,7 +3425,7 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
                          a download says whose and how many are left, in the
                          warning colour; one that is free, or saved already, says
                          Free. -->
-                      <span class="block truncate text-label-small" :class="f.unread ? 'text-warning' : 'opacity-45'">{{ fileNote(f) }}</span>
+                      <span class="block truncate text-label-small" :class="f.unread ? 'text-warning' : 'opacity-60'">{{ fileNote(f) }}</span>
                       <span v-if="!fits(f)" class="block truncate text-label-small text-error opacity-90">
                         {{ $t('Doesn\'t match this video\'s length') }}
                       </span>
@@ -3012,7 +3433,7 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
                     <v-chip v-if="f.cues.length" class="shrink-0" color="success" variant="tonal" size="x-small" label>
                       {{ $t('Free') }}
                     </v-chip>
-                    <v-icon v-if="activeUrl === f.url" class="shrink-0" :icon="mdiCheck" size="16" />
+                    <v-icon v-if="chosen.url === f.url" class="shrink-0" :icon="mdiCheck" size="16" />
                   </button>
                   <p v-if="probing === l.name" :class="NOTE">
                     {{ $t('Reading the files…') }}
@@ -3051,9 +3472,10 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
           <span v-if="live" class="flex items-center gap-1.5" :class="TIME">
             <i class="size-2 rounded-full bg-error not-italic" />{{ $t('LIVE') }}
           </span>
-          <span v-else :class="TIME">{{ fmt(clock) }}</span>
+          <span v-else :class="TIME">{{ playtime(clock) }}</span>
           <player-slider
             class="min-w-0 flex-1"
+            :aria-label="$t('Playback position')"
             :model-value="clock"
             :max="duration || 1"
             :buffered="cacheEnd"
@@ -3068,7 +3490,7 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
             @hover="onHover"
             @change="seekTo"
           />
-          <span v-if="!live" class="opacity-70" :class="TIME">{{ remaining || fmt(duration) }}</span>
+          <span v-if="!live" class="opacity-70" :class="TIME">{{ remaining || playtime(duration) }}</span>
         </div>
 
         <!-- Three columns with the transport dead centre whatever the sides
@@ -3087,6 +3509,7 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
               </button>
               <player-slider
                 class="w-0 flex-none overflow-hidden opacity-0 transition-[width,margin,opacity] duration-160 group-hover/volume:mx-1.5 group-hover/volume:w-19 group-hover/volume:opacity-100"
+                :aria-label="$t('Volume {level}%', { level: Math.round(muted ? 0 : volume) })"
                 :model-value="muted ? 0 : volume"
                 :max="100"
                 :disabled="!started"
@@ -3097,6 +3520,9 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
           </div>
 
           <div v-if="barTransport" class="flex items-center gap-1 sm:gap-2">
+            <button v-if="zappable" v-tooltip:top="$t('Previous channel')" :class="ICO" @click="zap(-1)">
+              <v-icon :icon="mdiSkipPrevious" size="24" />
+            </button>
             <button v-tooltip:top="$t('Back 10s (j)')" :class="ICO" :disabled="!started" @click="seekBy(-10)">
               <v-icon :icon="mdiRewind10" size="24" />
             </button>
@@ -3118,6 +3544,9 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
             <nuxt-link v-if="next" v-tooltip:top="next.label" replace :class="ICO" :to="next.to">
               <v-icon :icon="mdiSkipNext" size="24" />
             </nuxt-link>
+            <button v-if="zappable" v-tooltip:top="$t('Next channel')" :class="ICO" @click="zap(1)">
+              <v-icon :icon="mdiSkipNext" size="24" />
+            </button>
           </div>
           <div v-else />
 
@@ -3130,6 +3559,15 @@ defineExpose({ osd, position: readonly(position), duration: readonly(duration), 
             >
               <v-icon v-if="speed === 1" :icon="mdiPlaySpeed" size="20" />
               <span v-else class="text-label-large tabular-nums">{{ speed }}×</span>
+            </button>
+            <button
+              v-tooltip:top="$t('Sleep timer')"
+              :class="[ICO, (menu === 'sleep' || sleep !== null) && '!text-primary !opacity-100', typeof sleep === 'number' && 'px-2']"
+              :disabled="!started"
+              @click="openMenu('sleep')"
+            >
+              <span v-if="typeof sleep === 'number'" class="whitespace-nowrap text-label-large tabular-nums">{{ sleepText }}</span>
+              <v-icon v-else :icon="mdiSleep" size="20" />
             </button>
             <!-- Always, now that the panel holds the levelling and the dialogue
                  boost as well: those apply to every film, and a track list was

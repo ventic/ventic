@@ -15,6 +15,7 @@ import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
 import { deviceCodecs, hasNativePlayer } from './htmlvideo'
 // Explicit, not auto-imported: the check script loads this file outside Nuxt.
 import { parseKey, progressKey } from './library'
+import { hostOf, plainly } from './plainly'
 
 /**
  * Sources to search, in the order they were added. Empty until the user adds
@@ -581,7 +582,7 @@ async function searchOne(base: string, path: string): Promise<Release[]> {
   // the 20 s this used to allow, and arrived as "No source answered".
   const res = await fetch(base + path, { signal: AbortSignal.timeout(40000) })
   if (!res.ok)
-    throw new Error(`${base} answered HTTP ${res.status}`)
+    throw new Error($t('{playlist} answered HTTP {status}', { playlist: hostOf(base), status: res.status }))
 
   const data = await res.json() as { streams?: RawStream[] }
   return (data.streams ?? []).flatMap(s => toRelease(s) ?? [])
@@ -601,7 +602,7 @@ export async function findReleases(imdbId: string, season = 0, episode = 0): Pro
   const path = `/stream/${series ? 'series' : 'movie'}/${id}.json`
 
   const results = await Promise.allSettled(sources.map(base => searchOne(base, path)))
-  const failed = results.flatMap(r => r.status === 'rejected' ? [String(r.reason)] : [])
+  const failed = results.flatMap((r, i) => r.status === 'rejected' ? [plainly(r.reason, hostOf(sources[i]!)).message] : [])
   // One source down out of several is not worth an error. All of them is — and
   // it reads the same as "nothing found" unless we say so.
   if (failed.length === results.length)
@@ -709,6 +710,17 @@ export function isStream(folder: string) {
  */
 const METADATA_MS = 90_000
 
+/** The engine's own words for a refusal, out of the JSON it wraps them in. */
+async function engineSaid(res: Response) {
+  const body = await res.text()
+  try {
+    return String(JSON.parse(body).human_readable || body)
+  }
+  catch {
+    return body
+  }
+}
+
 export async function addTorrent(magnet: string, dir = downloadDir, paused = false, only: number | null = null) {
   // Only new torrents move: the engine remembers an existing one's folder, and
   // its data is already sitting in it.
@@ -724,14 +736,19 @@ export async function addTorrent(magnet: string, dir = downloadDir, paused = fal
     body: magnet,
     signal: AbortSignal.timeout(METADATA_MS),
   }).catch((e: unknown) => {
-    // Only the leash above is worth rewording; anything else is the engine being
-    // unreachable, which says so for itself.
+    // Anything but the leash above is the engine not being there at all.
     if ((e as Error)?.name === 'TimeoutError')
       throw new Error($t('No peer answered with this release\'s details, so there is nothing to play yet. Try a different one.'))
-    throw e
+    throw new Error($t('Torrent engine offline.'))
   })
-  if (!res.ok)
-    throw new Error($t('Torrent engine said {status}: {reason}', { status: res.status, reason: await res.text() }))
+  if (!res.ok) {
+    const reason = await engineSaid(res)
+    // The system's own refusal, which with a folder picked by hand is nearly
+    // always that folder: a drive that isn't plugged in, or one it can't write.
+    if (dir && dir === downloadDir && /\(os error \d+\)/.test(reason))
+      throw new Error($t('Ventic can\'t write to {folder} ({reason}). If that is on a drive, connect it, or choose another download folder in Settings → Storage.', { folder: dir, reason: reason.replace(/^.*: | \(os error \d+\)$/g, '') }))
+    throw new Error($t('Torrent engine said {status}: {reason}', { status: res.status, reason }))
+  }
   const added = await res.json() as {
     id: number | null
     details: { name: string | null, info_hash: string, files: EngineFile[] | null }
@@ -1226,7 +1243,7 @@ export function uploadLimit(peakBps: number, watching: boolean, probing: boolean
 export async function torrentAction(id: number, action: 'pause' | 'start' | 'forget' | 'delete') {
   const res = await fetch(`${ENGINE}/torrents/${id}/${action}`, { method: 'POST' })
   if (!res.ok)
-    throw new Error($t('Torrent engine said {status}: {reason}', { status: res.status, reason: await res.text() }))
+    throw new Error($t('Torrent engine said {status}: {reason}', { status: res.status, reason: await engineSaid(res) }))
 }
 
 export interface Started {
@@ -1730,7 +1747,7 @@ export function usedBytes(torrents: Cached[]) {
 export function planEviction(
   torrents: Cached[],
   budget: number,
-  keep: number | null,
+  keep: number[],
   touched: Record<string, number>,
 ) {
   let used = usedBytes(torrents)
@@ -1742,7 +1759,7 @@ export function planEviction(
   for (const t of oldest) {
     if (used <= budget)
       break
-    if (t.id === keep)
+    if (keep.includes(t.id))
       continue
     drop.push(t.id)
     used -= t.stats?.progress_bytes ?? 0
@@ -1753,7 +1770,7 @@ export function planEviction(
 /**
  * "Only download on Wi-Fi", applied to what is running right now.
  *
- * `running` is every torrent still pulling bytes and `keep` the one being
+ * `running` is every torrent still pulling bytes and `keep` those being
  * watched — playback is something the user just asked for on this network, so it
  * is never held back; the toggle is about downloads nobody is waiting for.
  *
@@ -1761,11 +1778,11 @@ export function planEviction(
  * starts again: a torrent the *user* paused has to stay paused. It accumulates
  * because a paused torrent drops out of `running` on the very next poll.
  */
-export function planNetwork(running: number[], keep: number | null, held: number[], stop: boolean) {
+export function planNetwork(running: number[], keep: number[], held: number[], stop: boolean) {
   if (!stop)
     return { pause: [], start: held, held: [] }
 
-  const pause = running.filter(id => id !== keep)
+  const pause = running.filter(id => !keep.includes(id))
   return { pause, start: [], held: [...new Set([...held, ...pause])] }
 }
 

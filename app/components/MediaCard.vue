@@ -125,17 +125,14 @@ const reserve = computed(() => `${ui.cardWidth}px ${Math.round(ui.cardWidth * 1.
              held OK (see MediaMenu). -->
         <div v-if="hover" class="absolute inset-0 flex flex-col justify-between bg-gradient-to-t from-black/90 via-black/25 to-black/45">
           <div class="flex justify-end">
-            <v-btn icon size="small" variant="text" color="white" tabindex="-1" @click.stop.prevent="library.toggleFavourite(media)">
+            <v-btn v-tooltip="library.isFavourite(media) ? $t('Remove from favourites') : $t('Favourite')" icon size="small" variant="text" color="white" tabindex="-1" @click.stop.prevent="library.toggleFavourite(media)">
               <v-icon :icon="library.isFavourite(media) ? mdiHeart : mdiHeartOutline" size="18" :color="library.isFavourite(media) ? 'primary' : undefined" />
-              <v-tooltip activator="parent" :text="library.isFavourite(media) ? $t('Remove from favourites') : $t('Favourite')" />
             </v-btn>
-            <v-btn icon size="small" variant="text" color="white" tabindex="-1" @click.stop.prevent="library.toggleWatchlist(media)">
+            <v-btn v-tooltip="library.inWatchlist(media) ? $t('Remove from watchlist') : $t('Add to watchlist')" icon size="small" variant="text" color="white" tabindex="-1" @click.stop.prevent="library.toggleWatchlist(media)">
               <v-icon :icon="library.inWatchlist(media) ? mdiBookmark : mdiBookmarkOutline" size="18" :color="library.inWatchlist(media) ? 'primary' : undefined" />
-              <v-tooltip activator="parent" :text="library.inWatchlist(media) ? $t('Remove from watchlist') : $t('Add to watchlist')" />
             </v-btn>
-            <v-btn icon size="small" variant="text" color="white" tabindex="-1" @click.stop.prevent="library.toggleWatched(media)">
+            <v-btn v-tooltip="watched ? $t('Mark unwatched') : $t('Mark watched')" icon size="small" variant="text" color="white" tabindex="-1" @click.stop.prevent="library.toggleWatched(media)">
               <v-icon :icon="watched ? mdiEye : mdiEyeOutline" size="18" :color="watched ? 'primary' : undefined" />
-              <v-tooltip activator="parent" :text="watched ? $t('Mark unwatched') : $t('Mark watched')" />
             </v-btn>
           </div>
 
@@ -155,7 +152,7 @@ const reserve = computed(() => `${ui.cardWidth}px ${Math.round(ui.cardWidth * 1.
               </div>
             </div>
             <v-spacer v-else />
-            <v-btn icon size="small" variant="text" color="white" tabindex="-1" @click.stop.prevent="ui.menuFor = media">
+            <v-btn v-tooltip="$t('More')" icon size="small" variant="text" color="white" tabindex="-1" @click.stop.prevent="ui.menuFor = media">
               <v-icon :icon="mdiDotsVertical" size="18" />
             </v-btn>
           </div>
@@ -166,7 +163,9 @@ const reserve = computed(() => `${ui.cardWidth}px ${Math.round(ui.cardWidth * 1.
            only while there is something left to come back to — a finished title
            says so with the tick instead. -->
       <div v-if="bar" class="absolute inset-x-0 bottom-0">
-        <div v-if="bar.label" class="px-1.5 pb-0.5 text-label-small text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+        <!-- On the rating's own fill: a shadow alone was lost over a poster
+             whose lettering is as white as this is, which is most of them. -->
+        <div v-if="bar.label" class="mb-1 ml-1.5 w-fit rounded-full bg-black/65 px-1.5 py-0.5 text-label-small text-white">
           {{ bar.label }}
         </div>
         <div class="h-1 bg-black/60">

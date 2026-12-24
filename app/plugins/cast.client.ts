@@ -96,6 +96,8 @@ export default defineNuxtPlugin(() => {
   )
 
   listen<CastPlay>('cast://play', async event => {
+    // Rust has just brought the window back for it (`play` in cast.rs).
+    ui.inTray = false
     const player = localePath('/watch')
     // Casting the same film again lands on the *identical* route, and a router
     // does nothing with one of those — so a cast that failed on this screen
@@ -140,6 +142,7 @@ export default defineNuxtPlugin(() => {
   // handed over: an episode watched to the end on the television was still
   // unwatched here.
   listen<CastWatching>('cast://progress', ({ payload: p }) => {
+    useDownloadsStore().stillLent()
     if (p.id)
       useLibraryStore().record({ type: p.kind === 'tv' ? 'tv' : 'movie', id: Number(p.id) }, p.season, p.episode, p.position, p.duration)
   }).catch(() => {})

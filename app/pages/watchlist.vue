@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { mdiBookmarkOutline } from '@mdi/js'
 
+// Back from a title is back to the place it was opened from.
+definePageMeta({ keepalive: true })
+
 const library = useLibraryStore()
 </script>
 

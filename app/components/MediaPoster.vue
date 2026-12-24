@@ -4,7 +4,7 @@ import { mdiImageOffOutline } from '@mdi/js'
 // Plain <img loading="lazy"> instead of <v-img>: the grid renders hundreds of
 // these and v-img adds an intersection observer plus a transition per instance,
 // which is what made switching layouts stutter. The browser does it for free.
-defineProps<{
+const props = defineProps<{
   /** Already-sized TMDB url, or null for the placeholder. */
   src?: string | null
   alt?: string
@@ -17,12 +17,27 @@ defineProps<{
    */
   contain?: boolean
 }>()
+
+/**
+ * The picture that would not load, and when. A browser draws that as its own
+ * broken-picture icon with the title across it, on top of the rating: every card
+ * of the library with no network, and any channel whose logo is a dead link. By
+ * its address, so another picture in the same card gets its own chance, and only
+ * until the network comes back. `returns` is read only by a card that failed.
+ */
+const failed = shallowRef<{ src: string, at: number }>()
+const broken = computed(() => !!failed.value && failed.value.src === props.src && failed.value.at === returns.value)
+
+function fail() {
+  if (props.src)
+    failed.value = { src: props.src, at: returns.value }
+}
 </script>
 
 <template>
   <div class="relative size-full overflow-hidden bg-surface-container-high">
     <img
-      v-if="src"
+      v-if="src && !broken"
       :src="src"
       :alt="alt"
       loading="lazy"
@@ -30,6 +45,7 @@ defineProps<{
       draggable="false"
       class="size-full"
       :class="contain ? 'object-contain p-3' : 'object-cover'"
+      @error="fail"
     >
     <div v-else class="grid size-full place-items-center bg-gradient-to-br from-surface-container-high to-surface-container-lowest">
       <v-icon :icon="icon ?? mdiImageOffOutline" size="28" class="opacity-25" />

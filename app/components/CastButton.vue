@@ -23,11 +23,17 @@ const props = defineProps<{
    * position is the second on screen and not the second it was last rendered.
    */
   play: () => Omit<CastPlay, 'url'>
+  /**
+   * Offer televisions with no Ventic on them too. Not for a live channel: that is
+   * a playlist rather than a file, and a set's own player opens files.
+   */
+  televisions?: boolean
 }>()
 
 const emit = defineEmits<{ casting: [CastDevice] }>()
 
 const settings = useSettingsStore()
+const television = useTelevisionStore()
 
 const open = ref(false)
 const devices = ref<CastDevice[]>([])
@@ -59,12 +65,31 @@ async function copy(command: string) {
   setTimeout(() => (copied.value = false), 2000)
 }
 
+/** A television can be running a Ventic as well, and then one address is two of these. */
+function same(a: CastDevice | null, b: CastDevice) {
+  return a?.tv?.udn === b.tv?.udn && (!!b.tv || a?.address === b.address)
+}
+
+/** One the sweep found: added, or put in the place of what was remembered of it. */
+function add(device: CastDevice) {
+  const known = devices.value.findIndex(other => same(other, device))
+  if (known < 0)
+    devices.value.push(device)
+  else if (device.tv)
+    devices.value[known] = device
+  if (device.tv && same(chosen.value, device))
+    pick(device)
+}
+
 function pick(device: CastDevice) {
   chosen.value = device
   address.value = device.address
   // The code that worked last time, but only for the device it worked with.
-  code.value = settings.castTarget?.address === device.address ? settings.castTarget.code : ''
+  code.value = !device.tv && settings.castTarget?.address === device.address ? settings.castTarget.code : ''
 }
+
+/** A television is picked, and its address hasn't been typed over since. */
+const picked = computed(() => chosen.value?.address === address.value ? chosen.value.tv : undefined)
 
 async function scan() {
   hunt?.abort()
@@ -77,7 +102,7 @@ async function scan() {
   // empty every time makes casting twice as slow as casting once. Re-seeded
   // here rather than kept, because a sweep that finds it fills in its real name.
   const last = settings.castTarget
-  devices.value = last ? [{ name: last.name, address: last.address }] : []
+  devices.value = last && (!last.tv || props.televisions) ? [{ name: last.name, address: last.address, tv: last.tv }] : []
 
   const self = await castAddress()
   if (!self) {
@@ -87,11 +112,10 @@ async function scan() {
 
   scanning.value = true
   try {
-    sweeping = findDevices(self, device => {
-      if (!devices.value.some(known => known.address === device.address))
-        devices.value.push(device)
-    }, signal)
-    await sweeping
+    sweeping = findDevices(self, add, signal)
+    // Not part of what a cast waits for: asking after televisions is a question
+    // to the whole network and a wait, with nothing in flight to get in the way.
+    await Promise.all([sweeping, props.televisions && findTelevisions(add, signal)])
   }
   finally {
     if (!signal.aborted)
@@ -129,13 +153,13 @@ async function start() {
   const wasSharing = await sharingEngine()
   try {
     const target = { ...device, code: code.value.trim() }
-    error.value = await castFilm(target, props.src, props.play())
+    error.value = await television.send(() => castFilm(target, props.src, props.play()))
     if (error.value)
       return
 
     settings.castTarget = target
     open.value = false
-    emit('casting', device)
+    emit('casting', target)
   }
   catch (e) {
     error.value = { message: e instanceof Error ? e.message : String(e) }
@@ -159,8 +183,8 @@ watch(open, is => {
   address.value = ''
   code.value = ''
 
-  if (settings.castTarget)
-    pick(settings.castTarget)
+  if (settings.castTarget && (!settings.castTarget.tv || props.televisions))
+    pick({ ...settings.castTarget })
   scan()
 })
 
@@ -169,13 +193,13 @@ onBeforeUnmount(() => hunt?.abort())
 
 <template>
   <v-btn
+    v-tooltip="$t('Play on another device')"
     icon
     variant="text"
     density="comfortable"
     @click="open = true"
   >
     <v-icon :icon="mdiCast" />
-    <v-tooltip activator="parent" :text="$t('Play on another device')" />
   </v-btn>
 
   <v-dialog v-model="open" max-width="520">
@@ -189,6 +213,9 @@ onBeforeUnmount(() => hunt?.abort())
       <v-card-text class="flex flex-col gap-4">
         <p class="text-body-medium opacity-70">
           {{ $t('The other device streams this film from here, so nothing is downloaded twice. Both have to be on the same network, and it has to be switched on for casting under Settings → Network.') }}
+          <template v-if="televisions">
+            {{ $t('A television without Ventic only has to be on.') }}
+          </template>
         </p>
 
         <div>
@@ -201,10 +228,10 @@ onBeforeUnmount(() => hunt?.abort())
           <v-list v-if="devices.length" density="comfortable" class="rounded-lg bg-surface-container-high">
             <v-list-item
               v-for="device in devices"
-              :key="device.address"
-              :active="chosen?.address === device.address"
+              :key="device.tv?.udn ?? device.address"
+              :active="same(chosen, device)"
               :title="device.name"
-              :subtitle="device.address"
+              :subtitle="device.tv ? $t('{address} · TV\'s own player', { address: device.address }) : device.address"
               @click="pick(device)"
             />
           </v-list>
@@ -228,7 +255,10 @@ onBeforeUnmount(() => hunt?.abort())
           />
         </tv-field>
 
-        <tv-field :label="$t('Pairing code')">
+        <p v-if="picked" class="text-body-small opacity-70">
+          {{ $t('What plays depends on the television. Subtitles you added go along, and the ones inside the film are chosen with its remote.') }}
+        </p>
+        <tv-field v-else :label="$t('Pairing code')">
           <v-text-field
             v-model="code"
             :label="$t('Pairing code')"
@@ -256,13 +286,13 @@ onBeforeUnmount(() => hunt?.abort())
             <div class="flex items-center gap-2 rounded-lg bg-surface-container-high px-3 py-2">
               <code class="min-w-0 flex-1 select-text overflow-x-auto whitespace-pre text-body-small">{{ error.command }}</code>
               <v-btn
+                v-tooltip="$t('Copy')"
                 icon
                 variant="text"
                 density="comfortable"
                 @click="copy(error.command)"
               >
                 <v-icon :icon="copied ? mdiCheck : mdiContentCopy" size="18" />
-                <v-tooltip activator="parent" :text="$t('Copy')" />
               </v-btn>
             </div>
           </template>

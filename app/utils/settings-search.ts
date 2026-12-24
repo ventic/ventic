@@ -43,6 +43,7 @@ export interface SettingsEntry {
 export const PLATFORM_SECTIONS: Record<string, () => boolean> = {
   canMeter: () => meteredNetwork() !== null,
   canHide: () => isDesktop(),
+  canPick: () => isTv() !== true,
 }
 
 // --- Reading the pages ---------------------------------------------------------

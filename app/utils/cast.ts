@@ -18,12 +18,20 @@
  * asking every address on this subnet whether it is a Ventic; acting on what
  * one says needs the pairing code shown on its own screen.
  */
+import type { Television } from './dlna'
 import { invoke } from '@tauri-apps/api/core'
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
 // Named imports rather than the app's auto-imports: `bun run check:cast` loads
 // this file with no Nuxt around it (see scripts/check-cast.ts).
 import { xtreamUrl } from './iptv'
 import { ENGINE, httpUrl, normalizeSource } from './torrents'
+
+/**
+ * For everything said to another device. None of ours ever redirects, and what
+ * answers may not be ours: followed, a 307 from somebody on this network would
+ * post an order to the engine's own port, which takes them from this machine.
+ */
+const DIRECT = { maxRedirections: 0 } as const
 
 /** Where a device listens for play commands — `RECEIVER_PORT` in cast.rs. */
 export const CAST_PORT = 3232
@@ -35,11 +43,13 @@ export const CAST_PORT = 3232
  */
 export const MIRROR_PORT = 3231
 
-/** A Ventic that answered a probe. */
+/** A Ventic that answered a probe, or a television that has none. */
 export interface CastDevice {
   /** What it calls itself, as the other device's settings screen named it. */
   name: string
   address: string
+  /** Set on a television's own player, which is spoken to in another language: see utils/dlna.ts. */
+  tv?: Television
 }
 
 /** A play command, as `Play` in cast.rs deserialises it. */
@@ -53,6 +63,8 @@ export interface CastPlay {
   title: string
   /** Seconds to resume at — where this device had got to. */
   position: number
+  /** How long the film runs, which only a television wants to be told. */
+  duration?: number
   /**
    * The film's video codec as the sending player names it (mpv's `av1`), or
    * empty where it couldn't tell — which is never refused. See `cannotDecode`.
@@ -77,6 +89,8 @@ export interface CastSubtitle {
   /** mpv's sub-delay and sub-speed: an auto-sync done once is done for both. */
   delay?: number
   speed?: number
+  /** "[door creaks]" is hidden here. Another Ventic goes by its own setting; a television has none. */
+  hideCaptions?: boolean
 }
 
 /**
@@ -263,6 +277,7 @@ export async function probeDevice(address: string, timeout = 700, signal?: Abort
   signal?.addEventListener('abort', called)
   try {
     const res = await tauriFetch(`http://${address}:${CAST_PORT}/ventic`, {
+      ...DIRECT,
       connectTimeout: timeout,
       signal: stop.signal,
     })
@@ -340,6 +355,7 @@ export interface CastProblem {
 export async function sendPlay(device: CastDevice, code: string, play: CastPlay): Promise<CastProblem | null> {
   try {
     const res = await tauriFetch(`http://${device.address}:${CAST_PORT}/ventic/play`, {
+      ...DIRECT,
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ...play, code }),
@@ -384,6 +400,10 @@ export async function sendPlay(device: CastDevice, code: string, play: CastPlay)
  * for (see `cast` in pages/watch.vue).
  */
 export async function castFilm(target: CastTarget, src: string, play: Omit<CastPlay, 'url'>): Promise<CastProblem | null> {
+  // Fetched when a set is picked: this file is on the way to the first page, and
+  // most installs never cast to one.
+  if (target.tv)
+    return (await import('./dlna')).castToTelevision(target, src, play)
   const base = await shareEngine(true, src, target.code)
   if (!base)
     return { message: $t('This device couldn\'t start serving the film to the network.') }
@@ -399,6 +419,7 @@ export async function castFilm(target: CastTarget, src: string, play: Omit<CastP
 export async function castBack(from: string, code: string, what: 'progress' | 'next', watching: CastWatching): Promise<CastProblem | null> {
   try {
     const res = await tauriFetch(`${from}/upnp/${what}`, {
+      ...DIRECT,
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ...watching, code }),
@@ -416,6 +437,7 @@ export async function castBack(from: string, code: string, what: 'progress' | 'n
 export async function sendStop(device: CastDevice, code: string): Promise<CastProblem | null> {
   try {
     const res = await tauriFetch(`http://${device.address}:${CAST_PORT}/ventic/stop`, {
+      ...DIRECT,
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ code }),
@@ -455,7 +477,9 @@ export interface CastTarget extends CastDevice {
  * either.
  */
 export async function stopCast(target: CastTarget | null): Promise<CastProblem | null> {
-  const problem = target ? await sendStop(target, target.code) : null
+  const problem = target?.tv
+    ? await import('./dlna').then(m => m.televisionStop(target.tv!)).then(() => null, () => ({ message: $t('{device} didn\'t answer. Stop the film there yourself.', { device: target.name }) }))
+    : target ? await sendStop(target, target.code) : null
   await shareEngine(false).catch(() => {})
   return problem
 }

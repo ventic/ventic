@@ -35,7 +35,7 @@ function play() {
 
     <div class="min-w-0 flex-1 basis-40 py-1">
       <div class="flex items-baseline gap-2">
-        <span class="text-body-small shrink-0 opacity-50">{{ episode.number }}</span>
+        <span class="text-body-small shrink-0 opacity-60">{{ episode.number }}</span>
         <v-icon v-if="progress?.watched" v-tooltip:top="$t('Watched')" :icon="mdiCheck" size="16" color="primary" />
         <span class="truncate text-title-small">{{ episode.name }}</span>
         <v-spacer />
@@ -47,14 +47,14 @@ function play() {
       <!-- The dot is an item of its own, so the gap either side of it is the
            same — inside the runtime's span it sat 8px from the date and a
            space from the runtime. -->
-      <div class="flex gap-1.5 pt-0.5 text-body-small opacity-50">
+      <div class="flex gap-1.5 pt-0.5 text-body-small opacity-60">
         <span>{{ dateText(episode.air) }}</span>
         <template v-if="episode.runtime">
           <span aria-hidden="true">·</span>
           <span>{{ runtimeText(episode.runtime) }}</span>
         </template>
       </div>
-      <p class="line-clamp-2 pt-1 text-body-small opacity-70">
+      <p dir="auto" class="line-clamp-2 pt-1 text-body-small opacity-70">
         {{ episode.overview || $t('No overview.') }}
       </p>
     </div>

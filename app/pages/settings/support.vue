@@ -61,7 +61,7 @@ function open(url: string) {
               {{ $t('{percent}% of the way there', { percent: Math.round(progress) }) }}
             </div>
           </div>
-          <v-progress-linear :model-value="progress" color="primary" rounded height="10" />
+          <v-progress-linear :model-value="progress" :aria-label="$t('Support')" color="primary" rounded height="10" />
         </template>
 
         <div>

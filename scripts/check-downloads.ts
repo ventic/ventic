@@ -9,6 +9,7 @@
 // and its two-second poll run by hand.
 import type { Started } from '../app/utils/torrents'
 import assert from 'node:assert'
+import { readFileSync } from 'node:fs'
 import { createPinia, defineStore, setActivePinia } from 'pinia'
 import * as vue from 'vue'
 import * as library from '../app/utils/library'
@@ -48,8 +49,13 @@ interface Fake { id: number, state: string, finished: boolean, file_progress: nu
 const filesOf = (t: Fake) => (t.files ?? t.file_progress.map((_, i) => `file${i}.mkv`)).map(name => ({ name, length: 100, included: true }))
 const engine = new Map<number, Fake>()
 
+/** Whether anything outside this machine answers. */
+let network = true
+
 globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
   const url = String(input)
+  if (!network && !url.startsWith('http://127.0.0.1') && !url.startsWith('http://localhost'))
+    throw new TypeError('Failed to fetch')
   // A debrid source: every episode is a link it has resolved itself.
   if (url.startsWith('https://debrid.example/stream/'))
     return Response.json({ streams: [{ name: 'Debrid\n1080p', title: 'Show.S02E01.1080p.WEB-DL\n💾 2 GB', url: 'https://debrid.example/ep.mkv' }] })
@@ -103,8 +109,10 @@ async function holding(...list: Array<number | Partial<Fake> & { id: number }>) 
     engine.set(typeof t === 'number' ? t : t.id, { state: 'live', finished: false, file_progress: [0], ...typeof t === 'number' ? { id: t } : t })
   await poll()
 }
-/** What `watch.vue` hands `focus` once `startTorrent` has answered. */
+/** What `watch.vue` hands `focus` once `startTorrent` has answered, and started it. */
 function play(id: number, o: Partial<Started> = {}) {
+  if (engine.has(id))
+    engine.get(id)!.state = 'live'
   return downloads.focus({ id, index: 0, length: 100, url: '', running: false, hash: '', torrent: null, stream: false, ...o })
 }
 function arrive(id: number, file_progress: number[], finished = false) {
@@ -194,7 +202,6 @@ assert.deepEqual(states(), { 5: 'paused' }, 'what it was before the first episod
 // paused, but only because playback paused it.
 await holding(1, 6)
 await play(6)
-engine.get(1)!.state = 'live' // started by `startTorrent` for the play
 await play(1)
 await downloads.release()
 assert.deepEqual(states(), { 1: 'live', 6: 'paused' }, 'running until the last film paused it, so it goes on running')
@@ -230,6 +237,15 @@ assert.deepEqual(downloads.cachedFor('tv:9:1:2'), { hash: 'hash7', file: 0 }, 'f
 assert.deepEqual(prepared, [{ key: 'tv:9:1:2', lang: 'sl' }])
 assert.ok(downloads.keeps('tv:9'), 'its TMDB pages are kept from now on')
 assert.ok(shelf.offlineTitles.keeps('tv:9'), 'which is what `tmdb` asks')
+// So is a film of the user's own, pointed at on this disk: it plays with no
+// network, so offline has to list it and its page has to open.
+prepared.length = 0
+downloads.setLocal('movie:10331', 'D:\\films\\Night.of.the.Living.Dead.1968.mkv')
+assert.deepEqual(prepared, [{ key: 'movie:10331', lang: 'sl' }], 'its pages, pictures and subtitles are fetched as it is filed')
+assert.ok(downloads.keeps('movie:10331') && downloads.onDevice.has('movie:10331'), 'and it counts as on this device')
+downloads.setLocal('movie:10331', '')
+assert.ok(!downloads.keeps('movie:10331') && !downloads.onDevice.has('movie:10331'), 'until it is forgotten')
+assert.equal(prepared.length, 1, 'which fetches nothing')
 // Its pictures come past the HTTP cache: the title page's <img> cached them
 // without TMDB's CORS header, and a fetch of that copy fails.
 let picture: RequestInit | undefined
@@ -244,10 +260,21 @@ assert.equal(picture?.cache, 'reload', 'a picture kept for offline is fetched pa
 // flipped a phone's offline lists back to pages that couldn't load.
 const { tmdb } = await import('../app/utils/tmdb')
 let answer = (): Promise<unknown> => Promise.reject(Object.assign(new Error('Not Found'), { response: { status: 404 } }))
-Object.assign(globalThis, { tmdbLanguage: () => 'en-US', $fetch: () => answer() })
+let limit: number | undefined
+Object.assign(globalThis, {
+  tmdbLanguage: () => 'en-US',
+  $fetch: (_: string, options: { timeout?: number }) => {
+    limit = options.timeout
+    return answer()
+  },
+})
 await tmdb('/configuration').catch(() => {})
 assert.equal(shelf.online.value, true, 'a 404 is TMDB answering')
+assert.ok(limit && limit <= 20_000, 'a TMDB that never answers is given up on, or the page waits for minutes with nothing said')
 answer = () => Promise.reject(new Error('<no response> Failed to fetch'))
+await tmdb('/configuration').catch(() => {})
+assert.equal(shelf.online.value, true, 'one request lost, and TMDB there when asked again: nobody is offline')
+network = false
 await tmdb('/configuration').catch(() => {})
 assert.equal(shelf.online.value, false, 'no answer at all is offline')
 answer = async () => ({})
@@ -265,6 +292,26 @@ assert.equal(shelf.online.value, false)
 await shelf.reachable(probing(true))
 assert.equal(shelf.online.value, true, 'one past the cache is')
 assert.equal(probe?.cache, 'no-store')
+assert.ok(probe?.signal, 'and not waited on for ever: a network that blocks TMDB may say nothing at all')
+network = true
+// A network that answers everything but TMDB is one that blocks it, and calling
+// that offline sends the user looking for a fault their connection hasn't got.
+let hosts: string[] = []
+const blocking = (async (url: string) => {
+  hosts.push(new URL(url).host)
+  return url.includes('themoviedb') ? Promise.reject(new TypeError('Failed to fetch')) : new Response()
+}) as typeof fetch
+await Promise.all([shelf.unanswered(blocking), shelf.unanswered(blocking)])
+assert.deepEqual([shelf.online.value, shelf.blocked.value], [false, true], 'TMDB is out of reach, the internet is not')
+assert.deepEqual(hosts, ['api.themoviedb.org', 'raw.githubusercontent.com'], 'each asked once, however many requests of a page failed')
+hosts = []
+await shelf.reachable(blocking)
+assert.deepEqual([shelf.blocked.value, hosts], [true, ['api.themoviedb.org']], 'and after that only TMDB is asked, every half minute')
+await shelf.reachable(probing(true))
+assert.deepEqual([shelf.online.value, shelf.blocked.value], [true, false], 'until it answers')
+await shelf.unanswered(probing(false))
+assert.deepEqual([shelf.online.value, shelf.blocked.value], [false, false], 'nothing answering is offline, as it says')
+await shelf.reachable(probing(true))
 await poll()
 assert.equal(await nextUp(), true, 'and asked again, it is already here')
 assert.ok(downloads.onDevice.has('tv:9'), 'on the device, so offline mode lists the show')
@@ -336,5 +383,171 @@ assert.deepEqual(downloads.seasons['9:3'], { done: 0, failed: 2, total: 2, runni
 const linked = await downloads.start('tv:9:3:1', { imdbId: 'tt0000009', season: 3, episode: 1 })
 assert.equal(linked.url, 'https://debrid.example/ep.mkv', 'while Play still plays the link')
 torrents.setSources([])
+
+// --- A film on a television ----------------------------------------------------
+
+// The real store again, for the two things it does to this one. It hears that the
+// set has stopped, and that is the end of the film it put there — not of the one
+// playing here by then, and not while the next is on its way to the same set.
+const saved: number[] = []
+const served: boolean[] = []
+let says = 'PLAYING'
+Object.assign(globalThis, {
+  useIntervalFn: (fn: () => Promise<void>) => {
+    intervals.push(fn)
+    return { pause: () => {}, resume: () => {} }
+  },
+  useLibraryStore: () => ({ record: (_media: unknown, _s: number, _e: number, at: number) => saved.push(at) }),
+  useDownloadsStore,
+  shareEngine: async (on: boolean) => served.push(on),
+  televisionStatus: async () => ({ state: says, failed: false, position: 0, duration: 0 }),
+})
+const { useTelevisionStore } = await import('../app/stores/television')
+const television = useTelevisionStore()
+const second = intervals.at(-1)!
+/** Long enough to have been asked twice, which is what it takes to be believed. */
+async function sixSeconds() {
+  for (let i = 0; i < 6; i++) {
+    second()
+    await new Promise(resolve => setTimeout(resolve))
+  }
+}
+const set = { name: 'TV', address: '10.0.0.9', tv: { udn: 'uuid:1', control: 'http://10.0.0.9/c' } }
+const film = { kind: 'movie', id: '5', season: 0, episode: 0, title: 'Film', position: 100, duration: 5400 }
+
+await holding(1)
+await play(1)
+await downloads.lend()
+television.start(set, film)
+says = 'STOPPED'
+await sixSeconds()
+assert.equal(television.film, null, 'stopped on the set')
+assert.deepEqual(served, [false], 'so nothing is served any more')
+assert.equal(states()[1], 'paused', 'and the download the play started is let go')
+assert.equal(saved.at(-1), 106, 'with the place it had got to')
+
+// Left there, and another film started here: a stream, which release deletes.
+says = 'PLAYING'
+await holding({ id: 1, file_progress: [100], finished: true }, 2)
+await play(1)
+await downloads.lend()
+television.start(set, film)
+await play(2, { stream: true })
+await downloads.buffer(2, 100)
+says = 'STOPPED'
+await sixSeconds()
+assert.equal(television.film, null)
+assert.equal(states()[2], 'live', 'the film playing here goes on playing')
+await downloads.release()
+
+// The next episode, sent to a set that says it has stopped for as long as it loads.
+served.length = 0
+await holding(1)
+await play(1)
+await downloads.lend()
+television.start(set, film)
+await television.send(sixSeconds)
+assert.ok(television.film, 'being sent another film is not the end of this one')
+assert.deepEqual(served, [], 'and what the new one is read from stays up')
+await sixSeconds()
+assert.equal(television.film, null, 'one that never arrived is heard about as ever')
+await downloads.release()
+
+// The reported way round: a film still arriving is cast, and something else is
+// played here meanwhile. The set reads the first one from this device, and it
+// used to be paused with the player it had left — or deleted, had it been a
+// stream — so the television stood still.
+await holding(1, 2, 3)
+await play(1)
+await downloads.lend()
+await downloads.release()
+assert.deepEqual(states(), { 1: 'live', 2: 'paused', 3: 'paused' }, 'leaving the player leaves the cast its film and its downlink')
+await play(2)
+assert.deepEqual(states(), { 1: 'live', 2: 'live', 3: 'paused' }, 'and so does a film started here')
+arrive(2, [100], true)
+await poll()
+assert.equal(states()[3], 'paused', 'held for the one still arriving, whichever screen it is on')
+await downloads.release()
+assert.deepEqual(states(), { 1: 'live', 2: 'live', 3: 'paused' })
+await downloads.giveBack()
+assert.deepEqual(states(), { 1: 'paused', 2: 'live', 3: 'live' }, 'the cast over: what the play started stops, and the rest goes on')
+
+// A stream is deleted by whoever is the last to need it.
+await holding(1, 2)
+await play(1, { stream: true })
+await downloads.buffer(1, 100)
+await downloads.lend()
+await play(2, { stream: true })
+await downloads.buffer(2, 100)
+await downloads.release()
+assert.deepEqual(states(), { 1: 'live' }, 'the stream played here is gone, the one on the television is not')
+await downloads.giveBack()
+assert.deepEqual(states(), {})
+
+// The same film on both.
+await holding(1)
+await play(1)
+await downloads.lend()
+await play(1, { running: true })
+await downloads.giveBack()
+assert.equal(states()[1], 'live', 'still being watched here')
+await downloads.release()
+assert.equal(states()[1], 'paused', 'and then it goes back to what it was before either')
+
+// Another film sent to the same device ends the first.
+await holding(1, 2)
+await play(1)
+await downloads.lend()
+await play(2)
+await downloads.lend()
+assert.deepEqual(states(), { 1: 'paused', 2: 'live' })
+await downloads.giveBack()
+
+// A Ventic that closed the player only stops saying how far it is. Heard from
+// a moment ago it is still watching, and after a minute of silence it isn't.
+const now = Date.now
+await holding(1, 2, 3)
+await play(1)
+await downloads.lend()
+Date.now = () => now() + 50_000
+downloads.stillLent()
+Date.now = () => now() + 100_000
+await play(2)
+assert.equal(states()[1], 'live', 'heard from fifty seconds ago')
+Date.now = () => now() + 200_000
+await play(3)
+assert.deepEqual(states(), { 1: 'paused', 2: 'paused', 3: 'live' }, 'and by the next film, over')
+Date.now = now
+await downloads.release()
+
+// --- A drive that isn't plugged in ------------------------------------------
+// The engine starts without what is on it, and the page drops what the engine
+// doesn't hold — so one such start cost every film there its place for good.
+let away: { hash: string, folder: string }[] = []
+Object.assign(globalThis, { window: { __TAURI_INTERNALS__: { invoke: async (command: string) => {
+  if (command === 'downloads_away')
+    return away
+  throw new Error(command)
+} } } })
+await holding(1, 2)
+for (const id of [1, 2])
+  await downloads.start(`movie:${id}`, { magnet: `magnet:?xt=urn:btih:hash${id}` })
+assert.ok(downloads.cachedFor('movie:1') && downloads.cachedFor('movie:2'))
+away = [{ hash: 'hash1', folder: '/run/media/ana/USB' }]
+engine.delete(1)
+engine.delete(2)
+await poll()
+assert.equal(downloads.cachedFor('movie:1'), null, 'nothing to play while its drive is away')
+assert.equal(downloads.cachedFor('movie:2'), null)
+assert.equal(downloads.away.length, 1, 'which the downloads page says')
+away = []
+engine.set(1, { id: 1, state: 'live', finished: true, file_progress: [100] })
+engine.set(2, { id: 2, state: 'live', finished: true, file_progress: [100] })
+await poll()
+assert.equal(downloads.cachedFor('movie:1')?.hash, 'hash1', 'and with it back, this is still that film')
+assert.equal(downloads.cachedFor('movie:2'), null, 'one deleted is forgotten as ever')
+assert.match(readFileSync('src-tauri/src/lib.rs', 'utf8'), /away::note\(&session_dir, &api\);[\s\S]*TcpListener::bind_tcp/, 'known before the engine answers anybody')
+assert.match(readFileSync('src-tauri/src/lib.rs', 'utf8'), /_ = away::back\(\) => \{\}/, 'and the drive coming back starts it over')
+assert.match(readFileSync('app/pages/downloads.vue', 'utf8'), /downloads\.away/)
 
 console.log('downloads: ok')

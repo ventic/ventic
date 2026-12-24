@@ -15,9 +15,17 @@ use std::time::Duration;
 /// Where this process's mpv keeps its socket and its log, both wiped first so a
 /// stale file from a killed run can't be read as the new one's.
 ///
+/// In the session's own folder where there is one (Linux): the log names the
+/// address of what is playing, which for a channel or a debrid link is a login,
+/// and /tmp is everybody's. It is emptied at logout too, which is what clears up
+/// after an app closed mid-film.
+///
 /// Short paths on purpose: AF_UNIX is limited to ~108 bytes.
 pub fn paths() -> (PathBuf, PathBuf) {
-	let dir = std::env::temp_dir();
+	let dir = std::env::var_os("XDG_RUNTIME_DIR")
+		.map(PathBuf::from)
+		.filter(|d| d.is_dir())
+		.unwrap_or_else(std::env::temp_dir);
 	let pid = std::process::id();
 	let ipc = dir.join(format!("ventic-mpv-{pid}.sock"));
 	let log = dir.join(format!("ventic-mpv-{pid}.log"));

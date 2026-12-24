@@ -9,6 +9,7 @@ import {
   mdiDeleteOutline,
   mdiDotsVertical,
   mdiFolderOpenOutline,
+  mdiHarddisk,
   mdiMagnetOn,
   mdiMagnify,
   mdiPause,
@@ -31,6 +32,8 @@ import {
  * the bottom on a phone, and one fewer shell to keep in step with them.
  */
 const downloads = useDownloadsStore()
+/** The folders of downloads the engine can't open right now, each once. */
+const away = computed(() => [...new Set(downloads.away.map(a => a.folder))])
 const { xs } = useDisplay()
 const canReveal = canOpenFolder()
 
@@ -191,7 +194,7 @@ function meta(t: EngineTorrent) {
     bytesText(s?.total_bytes ?? 0),
     // A finished torrent downloads nothing; "0 B/s" beside it reads as stuck.
     s?.finished ? '' : live?.download_speed.human_readable,
-    live?.snapshot.peer_stats.live ? $t('{count} peers', { count: live.snapshot.peer_stats.live }) : '',
+    live?.snapshot.peer_stats.live ? $t('{count} peer | {count} peers', { count: live.snapshot.peer_stats.live }) : '',
     // Nothing is "8m left" once it has finished, whatever the engine still says.
     !s?.finished && live?.time_remaining?.human_readable ? $t('{time} left', { time: live.time_remaining.human_readable }) : '',
   ].filter(Boolean).join(' · ')
@@ -248,17 +251,15 @@ async function add() {
             <v-icon :icon="mdiArrowUp" size="14" />{{ mbps(downloads.speed.up) }}
           </span>
           <!-- Why a film you watched last month is no longer here. -->
-          <span v-if="isFinite(downloads.budget)" class="hidden md:inline">
+          <span v-if="isFinite(downloads.budget)" v-tooltip="$t('Cache limit for this device. Over it, the least recently played torrents are deleted.')" class="hidden md:inline">
             · {{ bytesText(downloads.used) }} / {{ bytesText(downloads.budget) }}
-            <v-tooltip activator="parent" :text="$t('Cache limit for this device. Over it, the least recently played torrents are deleted.')" />
           </span>
         </span>
 
         <v-spacer />
 
-        <v-btn icon variant="text" color="on-surface" :disabled="!downloads.list.length" @click="all(paused ? 'start' : 'pause')">
+        <v-btn v-tooltip="paused ? $t('Resume all') : $t('Pause all')" icon variant="text" color="on-surface" :disabled="!downloads.list.length" @click="all(paused ? 'start' : 'pause')">
           <v-icon :icon="paused ? mdiTrayArrowDown : mdiPause" />
-          <v-tooltip activator="parent" :text="paused ? $t('Resume all') : $t('Pause all')" />
         </v-btn>
         <!-- "Add" on a phone, where the icon says what: "Téléchargements" and
              "Ajouter un magnet" side by side are wider than one. -->
@@ -297,6 +298,13 @@ async function add() {
         :placeholder="$t('Filter torrents')"
         class="md:hidden"
       />
+
+      <!-- Said, or a library on a drive left at home is a page saying "Nothing
+           downloading". -->
+      <p v-for="folder in away" :key="folder" class="flex items-start gap-2 text-body-medium">
+        <v-icon :icon="mdiHarddisk" color="warning" size="20" />
+        <span class="min-w-0 opacity-80 wrap-anywhere">{{ $t('Downloads in {folder} can\'t be opened. If that is on a drive, connect it and they come back by themselves.', { folder }) }}</span>
+      </p>
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-6 md:px-4">
@@ -386,7 +394,7 @@ async function add() {
         <template v-else>
           <v-icon :icon="mdiTrayArrowDown" size="40" class="opacity-30" />
           <span class="text-body-medium opacity-70">{{ $t('Nothing downloading.') }}</span>
-          <span class="text-body-small opacity-50">{{ $t('Hit Download on a movie or an episode, or paste a magnet.') }}</span>
+          <span class="text-body-small opacity-60">{{ $t('Hit Download on a movie or an episode, or paste a magnet.') }}</span>
         </template>
       </div>
     </div>

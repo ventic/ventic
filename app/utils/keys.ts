@@ -39,8 +39,12 @@ export const KEY_ACTIONS = [
   { value: 'audioDelayForward', key: 'Ctrl++', title: () => $t('Audio 0.05 s later') },
   { value: 'slower', key: '[', title: () => $t('Slower') },
   { value: 'faster', key: ']', title: () => $t('Faster') },
-  { value: 'prevChapter', key: 'PageUp', title: () => $t('Previous chapter') },
-  { value: 'nextChapter', key: 'PageDown', title: () => $t('Next chapter') },
+  // A channel has no chapters, so on one the same two keys change it.
+  { value: 'prevChapter', key: 'PageUp', title: () => $t('Previous chapter or channel') },
+  { value: 'nextChapter', key: 'PageDown', title: () => $t('Next chapter or channel') },
+  // mpv's as well, and mpv's alone: the other two players have no such thing.
+  { value: 'frameBack', key: ',', title: () => $t('Previous frame') },
+  { value: 'frameForward', key: '.', title: () => $t('Next frame') },
   { value: 'fill', key: 'w', title: () => $t('Zoom to fill / fit') },
   { value: 'start', key: 'Home', title: () => $t('Jump to the start') },
   { value: 'end', key: 'End', title: () => $t('Jump to the end') },

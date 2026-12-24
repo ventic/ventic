@@ -9,7 +9,8 @@
 import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
 import process from 'node:process'
-import { channelGroups, channelKey, fetchChannels, filterChannels, groupsOf, isXtream, parseM3u, parseXtream, playlistName, xtreamChannels, xtreamUrl } from '../app/utils/iptv'
+import { channelGroups, channelKey, channelQuery, fetchChannels, filterChannels, groupsOf, isXtream, parseM3u, parseXtream, playlistName, xtreamChannels, xtreamUrl } from '../app/utils/iptv'
+import { hostsOnly } from '../app/utils/plainly'
 import './i18n-stub'
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
@@ -249,6 +250,35 @@ finally {
   globalThis.fetch = realFetch
 }
 
+// No answer at all is plugin-http's to word, and what it says is the address —
+// for an Xtream login, the username and the password, on a television.
+const login = 'http://panel.example:8080/player_api.php?username=ana&password=hunter2'
+for (const [why, thrown, said] of [
+  ['plugin-http', `error sending request for url (${login})`, /^panel\.example:8080 can't be reached\.$/],
+  ['a webview', new TypeError('Load failed'), /^panel\.example:8080 can't be reached\.$/],
+  ['the time limit', Object.assign(new Error('The operation timed out.'), { name: 'TimeoutError' }), /^panel\.example:8080 took too long to answer\.$/],
+  ['the time limit, through plugin-http', new Error('Request cancelled'), /took too long/],
+] as const) {
+  globalThis.fetch = (async () => {
+    throw thrown
+  }) as unknown as typeof fetch
+  await assert.rejects(fetchChannels([login]), (e: Error) => {
+    assert.match(e.message, said, why)
+    assert.doesNotMatch(e.message, /ana|hunter2/, `${why}: the login is not on screen`)
+    return true
+  }).finally(() => (globalThis.fetch = realFetch))
+}
+// The limit runs out halfway through a long list: slow, and not a wrong password.
+for (const url of [login, 'https://example.invalid/list.m3u']) {
+  globalThis.fetch = (async () => new Response(new ReadableStream({ start: c => c.error('Request cancelled') }))) as unknown as typeof fetch
+  await assert.rejects(fetchChannels([url]), /took too long/, url).finally(() => (globalThis.fetch = realFetch))
+}
+// The address of the page a playlist is linked from is the likeliest wrong one,
+// and it said "No channel matches that." over a search nobody had made.
+globalThis.fetch = (async () => new Response('<!DOCTYPE html><title>Playlists</title>')) as unknown as typeof fetch
+await assert.rejects(fetchChannels(['https://example.invalid/list']), /No channels in example\.invalid\/list\./).finally(() => (globalThis.fetch = realFetch))
+assert.deepEqual(await fetchChannels([]), [], 'and with no playlist there is nothing wrong')
+
 // A `<script setup>` binding wins over a prop of the same name in the template,
 // silently: a local `let live` made the LIVE dot show on every film, because it
 // was the mounted flag and not the channel flag being read. Nothing warns.
@@ -260,6 +290,27 @@ for (const prop of player.slice(0, player.indexOf('}>()')).matchAll(/^ {2}(\w+)\
     `MpvPlayer declares \`${prop[1]}\` twice — the local shadows the prop in the template`,
   )
 }
+
+// --- Channel up and down -------------------------------------------------------
+
+// A playlist repeats names and addresses, so the player finds its place in the
+// list by row: by address, stepping on from the first of two rows sharing one
+// would go back and forth between them for ever.
+{
+  const twice = parseM3u('#EXTM3U\n#EXTINF:-1,One\nhttps://example.invalid/a\n#EXTINF:-1,Two\nhttps://example.invalid/b\n#EXTINF:-1,One\nhttps://example.invalid/a')
+  const rows = twice.map(c => channelQuery(c).ch)
+  assert.equal(new Set(rows).size, 3, 'two rows with one name and one address are still two rows')
+  assert.equal(twice.findIndex(c => c.id === rows[2]), 2)
+}
+const watch = read('app/pages/watch.vue')
+assert.match(read('app/components/ChannelCard.vue'), /channelQuery\(props\.channel\)/, 'a card opens the player on its row')
+assert.match(live, /onBeforeRouteLeave\(\(\) => \{\s*ui\.lineup = matches\.value/, 'and Live TV leaves the list it was showing behind, in its order')
+assert.match(watch, /findIndex\(c => c\.id === route\.query\.ch\)/, 'which is where the player finds that row')
+assert.match(watch, /:lineup="ui\.lineup"\s+:tuned="tuned"[\s\S]*@tune="tune"/, 'and steps on from it')
+// Half of any playlist is dead, so the keys have to work where nothing started.
+const onKey = player.slice(player.indexOf('function onKey('))
+assert.ok(onKey.indexOf('zapFor(e)') < onKey.indexOf('if (!started.value)'), 'a channel that will not open can still be stepped past')
+assert.match(player, /const tuneIn = useDebounceFn\(/, 'and holding the key opens the one it stops on, not all of them')
 
 // --- The line this feature does not cross --------------------------------------
 
@@ -277,6 +328,13 @@ for (const file of shipped) {
   }
 }
 assert.equal(JSON.parse(read('package.json')).scripts['check:iptv'], 'bun scripts/check-iptv.ts')
+
+// mpv logs the whole address of what it couldn't open, and a channel's is the login.
+assert.equal(
+  hostsOnly('[ 0.006][e][stream] Failed to open http://tv.example:8080/live/ana/hunter2/55.ts.\n[e] https://ana:hunter2@tv.example/x?password=hunter2 gone'),
+  '[ 0.006][e][stream] Failed to open tv.example:8080\n[e] tv.example gone',
+)
+assert.match(await Bun.file('app/components/MpvPlayer.vue').text(), /hostsOnly\(st\.log_tail/, 'the player shows mpv\'s log without the addresses in it')
 
 console.log('iptv: ok')
 process.exitCode = 0

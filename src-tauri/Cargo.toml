@@ -36,7 +36,8 @@ tauri-plugin-deep-link = "2.4.9"
 # sends no `Access-Control-Allow-Origin` — and a `tauri://` origin is bound by
 # CORS like any page. Its default features are rustls, which is what the rest of
 # this file already needs for the Android cross-compile.
-tauri-plugin-http = "2"
+# `stream` is for handing a link on to a television as it arrives (src/dlna.rs).
+tauri-plugin-http = { version = "2", features = ["stream"] }
 # Already compiled: librqbit's own HTTP API is axum. Named here for `src/cast.rs`,
 # which puts a second (read only) HTTP server in front of the same engine, and
 # one small endpoint beside it for the play command.
@@ -45,6 +46,12 @@ axum = "0.8"
 # in src/cast.rs): range requests, which is what a player seeks by, done by
 # something that has already met every odd Range header there is.
 tower-http = { version = "0.6", features = ["fs"] }
+# Also librqbit's, for the same job: a torrent's file as the body of a response
+# (src/dlna.rs).
+tokio-util = { version = "0.7", features = ["io"] }
+# Also tokio's own. For the one socket option it leaves out: which network a
+# question to a multicast group goes out on (src/dlna.rs).
+socket2 = "0.6"
 # Also librqbit's, through its UPnP. Lists what the engine can be bound to, with
 # the addresses that tell a VPN's tunnel from the rest (see `src/vpn.rs`).
 network-interface = "2"

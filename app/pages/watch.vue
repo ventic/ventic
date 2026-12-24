@@ -9,10 +9,15 @@ import {
   mdiArrowLeft,
   mdiCastConnected,
   mdiDownload,
+  mdiFastForward10,
   mdiHeart,
   mdiHeartOutline,
+  mdiPause,
+  mdiPlay,
   mdiPowerPlugOutline,
   mdiReload,
+  mdiRewind10,
+  mdiSkipNext,
   mdiStop,
   mdiSwapHorizontal,
 } from '@mdi/js'
@@ -25,6 +30,8 @@ const router = useRouter()
 const downloads = useDownloadsStore()
 const library = useLibraryStore()
 const settings = useSettingsStore()
+const television = useTelevisionStore()
+const ui = useUiStore()
 
 const type = computed<MediaType>(() => route.query.type === 'tv' ? 'tv' : 'movie')
 const id = computed(() => String(route.query.id ?? ''))
@@ -43,6 +50,19 @@ const link = computed(() => String(route.query.url ?? ''))
 const live = computed(() => route.query.live === '1')
 /** The channel's name, which is what a favourite is kept under (`channelKey`). */
 const channel = computed(() => live.value ? String(route.query.title ?? '').trim() : '')
+
+/**
+ * Which row of the list Live TV was showing this is, or -1 — a channel cast
+ * here, or a player opened by anything else, has no list around it.
+ */
+const tuned = computed(() => live.value ? ui.lineup.findIndex(c => c.id === route.query.ch) : -1)
+
+/** Channel up or down. `replace`, so Back is still one press from the list. */
+function tune(at: number) {
+  const to = ui.lineup[at]
+  if (to)
+    router.replace({ path: localePath('/watch'), query: channelQuery(to) })
+}
 
 /**
  * Seconds to open at, overriding whatever this device remembers. Only a cast
@@ -213,7 +233,7 @@ async function start() {
     // `cast://next` in plugins/cast.client.ts — so it goes straight there.
     const target = route.query.cast ? settings.castTarget : null
     if (target) {
-      const problem = await castFilm(target, stream, castPlay())
+      const problem = await television.send(() => castFilm(target, stream, castPlay()))
       if (mine !== generation)
         return
       if (problem)
@@ -275,6 +295,7 @@ function castPlay() {
     episode: episode.value,
     title: title.value?.title ?? String(route.query.title ?? ''),
     position: player.value?.position ?? 0,
+    duration: player.value?.duration || undefined,
     // So a device with no decoder for the picture says so here, not as sound
     // over black there — see `cannotDecode` in utils/cast.
     video: player.value?.videoCodec ?? '',
@@ -284,26 +305,35 @@ function castPlay() {
 
 function handOver(device: CastDevice) {
   castTo.value = device
+  // Read from here until it is stopped, whatever else this screen plays.
+  downloads.lend()
+  // A television reports nothing by itself, so it is asked — see the store.
+  if (device.tv)
+    television.start(device, castPlay())
+  else
+    television.forget()
   // Two players pulling the same torrent for the same film is the one thing
   // that would make the cast worse than not casting.
   generation++
   src.value = ''
 }
 
+/** Stop was pressed here, so the television going quiet is no news. */
+let stopping = false
+
 /**
  * Stop serving the film to the network and let the download go back to normal.
- * `release` is the one `onBeforeUnmount` deliberately skipped while a cast was
- * running: it pauses a torrent the play started, and the torrent is what the
- * other device is reading from.
  */
 async function stopCasting() {
+  stopping = true
+  television.forget()
   // The other device first, while it still has something to read: stopping the
   // mirror underneath it would leave the film up until the buffer ran dry and
   // then look like the network failing. `settings.castTarget` rather than
   // `castTo`, so this is the same call Settings makes — see `stopCast`.
   await stopCast(settings.castTarget)
   castTo.value = null
-  await downloads.release()
+  await downloads.giveBack()
   leave()
 }
 
@@ -330,12 +360,8 @@ onBeforeUnmount(() => {
 // playback got to (`saveProgress`), and Vue runs it after its parent's
 // `onBeforeUnmount`. Released there, "delete it once watched" was decided on the
 // progress from before the last save — so a film left in its credits was kept.
-onUnmounted(() => {
-  // Not while casting: another device is streaming this torrent from here, and
-  // `release` pauses it. Stopping the cast is what hands it back.
-  if (!castTo.value)
-    downloads.release()
-})
+// A film that was cast is left as it is until the cast is over (`lend`).
+onUnmounted(() => downloads.release())
 
 // A magnet, a link and a copy on disk all need no TMDB, so a failed lookup is
 // only a failure to play when the sources were the plan.
@@ -367,6 +393,9 @@ const progressPct = computed(() => {
   const s = stats.value
   return s?.total_bytes ? Math.min(100, (s.progress_bytes / s.total_bytes) * 100) : 0
 })
+
+/** All of it is here: no speed and no peers left to speak of. */
+const complete = computed(() => !streaming.value && progressPct.value >= 100)
 
 const speed = computed(() => stats.value?.live?.download_speed.human_readable ?? '—')
 const peers = computed(() => stats.value?.live?.snapshot.peer_stats.live ?? 0)
@@ -417,7 +446,7 @@ watch(stats, s => {
  * "0 peers" reads as a fault rather than as "not applicable".
  */
 const statusLine = computed(() =>
-  stats.value ? `${speed.value} · ${$t('{count} peers', { count: peers.value })} · ${held.value}` : '')
+  stats.value ? `${speed.value} · ${$t('{count} peer | {count} peers', { count: peers.value })} · ${held.value}` : '')
 
 /**
  * Is there anything else to play? A bare magnet and a link were both named by
@@ -486,6 +515,25 @@ const next = computed(() => {
     to: castFrom.value ? `${to}&via=${encodeURIComponent(castFrom.value)}` : to,
     label: $t('Next · S{season} E{episode}', { season: target.season, episode: target.episode }),
   }
+})
+
+/** The episode after this one, on the same television. */
+function castNext() {
+  castTo.value = null
+  if (next.value)
+    router.replace(`${next.value.to}&cast=1`)
+}
+
+// The film ended on the television, or somebody stopped it there. The store has
+// stopped serving it; what is left is this screen, which goes on to the next
+// episode as the player here would, or gets out of the way.
+watch(() => television.film, film => {
+  if (film || stopping || !castTo.value?.tv)
+    return
+  if (television.finished && next.value)
+    return castNext()
+  castTo.value = null
+  leave()
 })
 
 /**
@@ -566,13 +614,17 @@ useEventListener(window, 'keydown', (e: KeyboardEvent) => {
           class="absolute inset-0 h-full w-full object-cover opacity-20 blur-2xl"
         >
 
-        <div class="relative flex max-w-xl flex-col items-center gap-3 px-6 text-center">
+        <div class="relative flex max-w-xl w-full flex-col items-center gap-3 px-6 text-center">
           <!-- Handed over. This device keeps the torrent alive and serves it;
                there is nothing else for it to do until the cast is stopped. -->
           <template v-if="castTo">
-            <v-icon :icon="mdiCastConnected" color="primary" size="40" />
+            <!-- A phone on its side is 360 tall, and this is the part to spare. -->
+            <v-icon class="[@media(max-height:420px)]:hidden" :icon="mdiCastConnected" color="primary" size="40" />
             <div class="text-title-large">
               {{ $t('Playing on {device}', { device: castTo.name }) }}
+            </div>
+            <div v-if="heading" class="text-body-large">
+              {{ heading }}
             </div>
             <p class="text-body-medium opacity-70">
               {{ $t('This device is streaming the film to it. Leave Ventic running until you\'re done, because closing it stops the stream.') }}
@@ -580,12 +632,37 @@ useEventListener(window, 'keydown', (e: KeyboardEvent) => {
             <!-- The swarm this screen is now the only witness to: cast before a
                  film has a head start, the other device simply waits, and both
                  screens used to say nothing at all about why. -->
-            <div v-if="statusLine" class="text-body-small tabular-nums opacity-50">
+            <div v-if="statusLine && !complete" class="text-body-small tabular-nums opacity-60">
               {{ statusLine }}
             </div>
-            <div class="mt-2 flex gap-2">
+            <!-- A television's own remote does all of this too. These are for the
+                 set whose remote is down the back of the sofa. -->
+            <template v-if="television.film">
+              <div v-if="television.duration" class="max-w-80 w-full text-body-small tabular-nums opacity-70">
+                <v-progress-linear :model-value="television.position / television.duration * 100" :aria-label="$t('Playback position')" color="primary" height="4" rounded />
+                <div class="mt-1 flex justify-between">
+                  <span>{{ playtime(television.position) }}</span>
+                  <span>{{ playtime(television.duration) }}</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <v-btn v-tooltip:top="$t('Back 10 seconds')" icon variant="text" :aria-label="$t('Back 10 seconds')" @click="television.jump(-10)">
+                  <v-icon :icon="mdiRewind10" />
+                </v-btn>
+                <v-btn icon variant="tonal" size="large" :aria-label="television.playing ? $t('Pause') : $t('Play')" @click="television.toggle()">
+                  <v-icon :icon="television.playing ? mdiPause : mdiPlay" />
+                </v-btn>
+                <v-btn v-tooltip:top="$t('Forward 10 seconds')" icon variant="text" :aria-label="$t('Forward 10 seconds')" @click="television.jump(10)">
+                  <v-icon :icon="mdiFastForward10" />
+                </v-btn>
+              </div>
+            </template>
+            <div class="mt-2 flex flex-wrap justify-center gap-2">
               <v-btn variant="tonal" :prepend-icon="mdiStop" @click="stopCasting">
                 {{ $t('Stop casting') }}
+              </v-btn>
+              <v-btn v-if="television.film && next" variant="text" :prepend-icon="mdiSkipNext" @click="castNext">
+                {{ next.label }}
               </v-btn>
             </div>
           </template>
@@ -637,13 +714,13 @@ useEventListener(window, 'keydown', (e: KeyboardEvent) => {
             <div class="text-body-medium opacity-70">
               {{ step }}
             </div>
-            <div v-if="torrent" class="text-body-small opacity-50">
+            <div v-if="torrent" class="text-body-small opacity-60">
               {{ torrent.quality }} · {{ torrent.size }}
               <template v-if="torrent.url">
                 · {{ $t('direct link') }}
               </template>
-              <template v-else>
-                · {{ $t('{count} seeders', { count: torrent.seeders ?? '?' }) }}
+              <template v-else-if="torrent.seeders != null">
+                · {{ $t('{count} seeder | {count} seeders', { count: torrent.seeders }) }}
               </template>
               · {{ torrent.source }}
               <div class="mt-1 truncate">
@@ -674,17 +751,19 @@ useEventListener(window, 'keydown', (e: KeyboardEvent) => {
         :season="season"
         :episode="episode"
         :live="live"
+        :lineup="ui.lineup"
+        :tuned="tuned"
         :start-at="startAt"
         fullscreen
         @exit="leave"
         @another="tryAnother"
+        @tune="tune"
       >
         <template #start>
-          <v-btn icon variant="text" density="comfortable" @click="leave">
+          <v-btn v-tooltip="$t('Back (Esc)')" icon variant="text" density="comfortable" @click="leave">
             <v-icon :icon="mdiArrowLeft" />
-            <v-tooltip activator="parent" :text="$t('Back (Esc)')" />
           </v-btn>
-          <cast-button :src="src" :play="castPlay" @casting="handOver" />
+          <cast-button :src="src" :play="castPlay" :televisions="!live" @casting="handOver" />
         </template>
 
         <template #info>
@@ -693,7 +772,7 @@ useEventListener(window, 'keydown', (e: KeyboardEvent) => {
               <div v-if="heading" class="truncate text-title-medium">
                 {{ heading }}
               </div>
-              <div v-if="torrent" class="truncate text-body-small opacity-50">
+              <div v-if="torrent" class="truncate text-body-small opacity-60">
                 {{ torrent.quality }} · {{ torrent.size }} · {{ torrent.source }}
               </div>
             </div>
@@ -703,6 +782,7 @@ useEventListener(window, 'keydown', (e: KeyboardEvent) => {
                  which aren't — so this is the moment the choice is made. -->
             <v-btn
               v-if="live && channel"
+              v-tooltip="library.isChannelFavourite(channel) ? $t('Remove from favourites') : $t('Favourite')"
               icon
               variant="text"
               density="comfortable"
@@ -710,21 +790,23 @@ useEventListener(window, 'keydown', (e: KeyboardEvent) => {
               @click="library.toggleChannelFavourite(channel)"
             >
               <v-icon :icon="library.isChannelFavourite(channel) ? mdiHeart : mdiHeartOutline" :color="library.isChannelFavourite(channel) ? 'primary' : undefined" />
-              <v-tooltip activator="parent" :text="library.isChannelFavourite(channel) ? $t('Remove from favourites') : $t('Favourite')" />
             </v-btn>
 
             <v-spacer />
 
             <!-- Swarm figures, so only while a torrent is what's playing. -->
             <div v-if="stats" class="flex shrink-0 items-center gap-3 text-body-small opacity-70">
-              <span v-tooltip:top="$t('Download speed')" class="flex items-center gap-1">
-                <v-icon :icon="mdiDownload" size="14" />{{ speed }}
-              </span>
-              <span v-tooltip:top="$t('Connected peers')" class="flex items-center gap-1">
-                <v-icon :icon="mdiAccountGroup" size="14" />{{ peers }}
-              </span>
+              <template v-if="!complete">
+                <span v-tooltip:top="$t('Download speed')" class="flex items-center gap-1">
+                  <v-icon :icon="mdiDownload" size="14" />{{ speed }}
+                </span>
+                <!-- Not on a phone, where the title needs the room more. -->
+                <span v-tooltip:top="$t('Connected peers')" class="hidden items-center gap-1 sm:flex">
+                  <v-icon :icon="mdiAccountGroup" size="14" />{{ peers }}
+                </span>
+              </template>
               <span v-tooltip:top="streaming ? $t('Kept on this device while it plays, and deleted when you stop') : $t('Downloaded')" class="tabular-nums">{{ held }}</span>
-              <span v-if="!streaming" class="hidden opacity-50 xl:inline">
+              <span v-if="!streaming" class="hidden opacity-60 xl:inline">
                 {{ bytesText(stats.progress_bytes) }} / {{ bytesText(stats.total_bytes) }}
               </span>
             </div>

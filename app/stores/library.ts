@@ -19,21 +19,28 @@ type ListName = 'favourites' | 'watchlist'
  */
 export const useLibraryStore = defineStore('library', () => {
   /**
+   * Written from the plain object behind the ref: walked through Vue's proxies,
+   * a history of four thousand films takes four times as long to write down, and
+   * it is written again and again while a film plays.
+   */
+  const plain = { serializer: { read: (text: string) => JSON.parse(text), write: (map: unknown) => JSON.stringify(toRaw(map)) } }
+
+  /**
    * Poster and title for every id below, so History, Favourites and Watchlist
    * render without asking TMDB for a hundred titles one at a time. Keyed by
    * titleKey.
    */
-  const media = useLocalStorage<Record<string, Media>>(scoped('ventic.media'), {})
+  const media = useLocalStorage<Record<string, Media>>(scoped('ventic.media'), {}, plain)
   /** Keyed by progressKey — one entry per movie and per episode. */
-  const progress = useLocalStorage<Record<string, Progress>>(scoped('ventic.progress'), {})
+  const progress = useLocalStorage<Record<string, Progress>>(scoped('ventic.progress'), {}, plain)
 
   /**
    * Two lists, both titleKey -> when it was added, newest first when sorted.
    * Kept apart on purpose: a favourite is something you loved, the watchlist is
    * something you mean to get to.
    */
-  const favourites = useLocalStorage<Record<string, number>>(scoped('ventic.favourites'), {})
-  const watchlist = useLocalStorage<Record<string, number>>(scoped('ventic.watchlist'), {})
+  const favourites = useLocalStorage<Record<string, number>>(scoped('ventic.favourites'), {}, plain)
+  const watchlist = useLocalStorage<Record<string, number>>(scoped('ventic.watchlist'), {}, plain)
 
   /**
    * Live TV channels you starred, by `channelKey` -> when. Its own map rather
@@ -67,8 +74,8 @@ export const useLibraryStore = defineStore('library', () => {
     deleted.value = { ...pruneDeleted(deleted.value), ...Object.fromEntries(keys.map(key => [key, now])) }
   }
 
-  // Rewritten only when something visible changed: `record` calls this every
-  // couple of seconds, and a fresh object every time would rewrite the whole
+  // Rewritten only when something visible changed: `record` calls this every few
+  // seconds, and a fresh object every time would rewrite the whole
   // map to localStorage on each tick.
   function remember(m: Media | Pick<Media, 'id' | 'type'>) {
     // An episode row marked by hand may know the show's id and nothing else;
@@ -297,6 +304,34 @@ export const useLibraryStore = defineStore('library', () => {
     setWatched(m, !progress.value[key]?.watched, season, episode)
   }
 
+  /**
+   * Titles from a list kept somewhere else (utils/import.ts), at the dates they
+   * have there. Only ever adds: what this library already says about a title was
+   * done here, later, and is right. One write a map, not one a title — each is
+   * the whole map stringified, and a list can be thousands long.
+   *
+   * Returns how many were new.
+   */
+  function bring(to: 'watched' | ListName, titles: { media: Media, at: number }[]) {
+    const map = to === 'watched' ? progress : to === 'favourites' ? favourites : watchlist
+    const name = to === 'watched' ? 'progress' : to
+    const added: Record<string, number> = {}
+    for (const { media: m, at } of titles) {
+      const key = titleKey(m.type, m.id)
+      if (key in map.value || key in added || (to === 'watched' && m.type === 'tv' && episodesOf(m.id).length))
+        continue
+      // A title taken off here once, by a list that had it before that: this is
+      // the newer word, and the next sync has to read it as that.
+      added[key] = (deleted.value[`${name}:${key}`] ?? 0) >= at ? Date.now() : at
+      remember(m)
+    }
+    if (to === 'watched')
+      progress.value = { ...progress.value, ...Object.fromEntries(Object.entries(added).map(([key, at]) => [key, { position: 0, duration: 0, at, watched: true }])) }
+    else
+      map.value = { ...map.value, ...added } as Record<string, number>
+    return Object.keys(added).length
+  }
+
   /** Both list buttons: nothing is capped, so this only ever flips membership. */
   function toggle(list: ListName, m: Media) {
     const store = list === 'favourites' ? favourites : watchlist
@@ -377,6 +412,7 @@ export const useLibraryStore = defineStore('library', () => {
     toggleWatched,
     toggleFavourite,
     toggleWatchlist,
+    bring,
     isChannelFavourite,
     toggleChannelFavourite,
     clear,

@@ -52,6 +52,8 @@ export const useDownloadsStore = defineStore('downloads', () => {
   const offline = ref(false)
   const loaded = ref(false)
   let lastFail = 0
+  /** Polls in a row with no answer. An engine starting over — a VPN, a proxy, a drive — is back within a second or two. */
+  let fails = 0
 
   /**
    * When each torrent was last played, or first seen if it never was. Drives
@@ -69,8 +71,15 @@ export const useDownloadsStore = defineStore('downloads', () => {
    */
   const cached = useLocalStorage<Record<string, { hash: string, file: number }>>('ventic.cached', {})
 
+  /**
+   * Downloads the engine remembers and can't open, their drive not being plugged
+   * in (src-tauri/src/away.rs). It has them again by itself once it is.
+   */
+  const away = shallowRef<{ hash: string, folder: string }[]>([])
+
   function cachedFor(key: string) {
-    return (key && cached.value[key]) || null
+    const copy = key && cached.value[key]
+    return copy && !away.value.some(a => a.hash === copy.hash) ? copy : null
   }
 
   /**
@@ -109,6 +118,9 @@ export const useDownloadsStore = defineStore('downloads', () => {
    * app has no idea what is on the disk until it is told — and nothing prunes
    * this list either, since the file is theirs and not ours to have an opinion
    * about. A path that has since moved fails in mpv, which says so.
+   *
+   * It is on this device as much as any download, so offline treats it as one:
+   * listed (`onDevice`), its pages kept (`keeps`) and fetched as it is filed.
    */
   const local = useLocalStorage<Record<string, string>>('ventic.local', {})
 
@@ -116,14 +128,19 @@ export const useDownloadsStore = defineStore('downloads', () => {
     return (key && local.value[key]) || ''
   }
 
+  /** What a file of the user's own is called, which is all a subtitle search has to match it by. */
+  const fileName = (path: string) => path.split(/[/\\]/).pop()
+
   /** Attach a file to a title, or detach it again with an empty path. */
   function setLocal(key: string, path: string) {
     if (!key)
       return
-    if (path)
-      local.value[key] = path
-    else
+    if (!path) {
       delete local.value[key]
+      return
+    }
+    local.value[key] = path
+    readyOffline(key, fileName(path))
   }
 
   /** User's own ceiling on the cache, in bytes. 0 = whatever the disk allows. */
@@ -170,8 +187,17 @@ export const useDownloadsStore = defineStore('downloads', () => {
    * engine was downloading it before Play was pressed (`Started.running`).
    */
   const playing = shallowRef<Pick<Started, 'id' | 'index' | 'length' | 'url' | 'running'> | null>(null)
-  /** The torrent being watched: never evicted, and never held back for Wi-Fi. */
-  const focused = computed(() => playing.value?.id ?? null)
+  /**
+   * The film another device on the network is reading from here, for as long as
+   * it does (`lend`). Apart from `playing`, because the player is free again
+   * once a film is cast: something else starts on this screen, and what the
+   * television is on must be neither paused for it nor put away with it.
+   */
+  const lent = shallowRef<typeof playing.value>(null)
+  /** When that device was last heard from. */
+  let heard = 0
+  /** The torrents being watched, here or there: never evicted, and never held back for Wi-Fi. */
+  const watching = computed(() => [playing.value, lent.value].flatMap(p => p ? [p.id] : []))
   /** What `focus` paused, so it can be put back; null while it holds nothing. */
   let paused: number[] | null = null
 
@@ -179,10 +205,12 @@ export const useDownloadsStore = defineStore('downloads', () => {
    * Drop what the engine no longer holds. Only ever called with a list the
    * engine actually answered with: pruning against the empty list an offline
    * engine leaves behind would throw away every play time and every cached
-   * copy, so a slow-starting engine would cost the whole eviction order.
+   * copy, so a slow-starting engine would cost the whole eviction order. And
+   * never what is only `away`: one start without the drive used to cost every
+   * film on it its place in here for good.
    */
   function prune() {
-    const seen = torrents.value.map(t => t.info_hash)
+    const seen = [...torrents.value.map(t => t.info_hash), ...away.value.map(a => a.hash)]
     // Rebuilt only when it would really change — this runs every two seconds,
     // and a fresh object each tick rewrites the whole map to localStorage.
     if (seen.length !== Object.keys(touched.value).length || seen.some(hash => !touched.value[hash]))
@@ -196,13 +224,21 @@ export const useDownloadsStore = defineStore('downloads', () => {
 
   async function refresh() {
     try {
-      torrents.value = await listTorrents()
+      const list = await listTorrents()
+      // After the list, never before: the engine works out what is away before it
+      // answers at all. Off Tauri there is no engine of ours to ask.
+      const gone = await invoke<typeof away.value>('downloads_away').catch(() => away.value)
+      if (JSON.stringify(gone) !== JSON.stringify(away.value))
+        away.value = gone
+      torrents.value = list
       offline.value = false
+      fails = 0
       prune()
     }
     catch {
       offline.value = true
       lastFail = Date.now()
+      fails++
     }
     finally {
       loaded.value = true
@@ -255,12 +291,13 @@ export const useDownloadsStore = defineStore('downloads', () => {
 
   /**
    * Titles with a copy on this device to watch with no network, as `type:id` —
-   * every title a kept download (not a stream) is filed under. What offline
-   * mode lists in place of TMDB's pages.
+   * every title a kept download (not a stream) or a file of the user's own is
+   * filed under. What offline mode lists in place of TMDB's pages.
    */
   const onDevice = computed(() => {
     const kept = new Set(torrents.value.filter(t => !isStream(t.output_folder)).map(t => t.info_hash))
-    return new Set(Object.entries(cached.value).filter(([, c]) => kept.has(c.hash)).map(([key]) => parseKey(key).title))
+    const keys = Object.entries(cached.value).filter(([, c]) => kept.has(c.hash)).map(([key]) => key)
+    return new Set([...keys, ...Object.keys(local.value)].map(key => parseKey(key).title))
   })
 
   /**
@@ -271,6 +308,7 @@ export const useDownloadsStore = defineStore('downloads', () => {
   function keeps(title: string) {
     const streams = new Set(torrents.value.filter(t => isStream(t.output_folder)).map(t => t.info_hash))
     return Object.entries(cached.value).some(([key, c]) => parseKey(key).title === title && !streams.has(c.hash))
+      || Object.keys(local.value).some(key => parseKey(key).title === title)
   }
 
   offlineTitles.keeps = keeps
@@ -302,6 +340,10 @@ export const useDownloadsStore = defineStore('downloads', () => {
       if (t && !isStream(t.output_folder) && !(await keptSubtitle(key)))
         await readyOffline(key)
     }
+    for (const [key, path] of Object.entries(local.value)) {
+      if (!(await keptSubtitle(key)))
+        await readyOffline(key, fileName(path))
+    }
   }
 
   /**
@@ -311,7 +353,7 @@ export const useDownloadsStore = defineStore('downloads', () => {
    * a disk that filled up behind our back.
    */
   async function evict() {
-    const drop = planEviction(torrents.value, budget.value, focused.value, touched.value)
+    const drop = planEviction(torrents.value, budget.value, watching.value, touched.value)
     if (!drop.length)
       return
     // `delete` (not `forget`) — the point is the bytes.
@@ -344,7 +386,7 @@ export const useDownloadsStore = defineStore('downloads', () => {
       .filter(t => ['downloading', 'checking'].includes(torrentStatus(t)))
       .map(t => t.id)
 
-    const plan = planNetwork(running, focused.value, held, settings.wifiOnly && metered.value)
+    const plan = planNetwork(running, watching.value, held, settings.wifiOnly && metered.value)
     held = plan.held
     if (!plan.pause.length && !plan.start.length)
       return
@@ -384,7 +426,7 @@ export const useDownloadsStore = defineStore('downloads', () => {
     async () => {
       if (dormant())
         return
-      if (offline.value && Date.now() - lastFail <= 10_000)
+      if (fails > 5 && Date.now() - lastFail <= 10_000)
         return
       await refresh()
       await evict()
@@ -476,21 +518,28 @@ export const useDownloadsStore = defineStore('downloads', () => {
         touched.value[t.info_hash] = Date.now()
     }
     playing.value = { id: started.id, index: started.index, length: started.length, url: started.url, running }
+    // A Ventic that closes the player says nothing about it, it only stops
+    // saying how far it is. Whatever that was is over by the next film here.
+    if (lent.value && Date.now() - heard > 60_000)
+      await giveBack()
 
-    // Already holding (an episode on from the last), or nothing to hold it for.
-    if (paused || onDisk(playing.value))
+    // Nothing to hold it for.
+    if (onDisk(playing.value))
       return
-    paused = torrents.value
+    const others = torrents.value
       // 'checking' too: a torrent still pulling its metadata is competing already.
-      .filter(t => t.id !== started.id && ['downloading', 'checking'].includes(torrentStatus(t)))
+      .filter(t => !watching.value.includes(t.id) && ['downloading', 'checking'].includes(torrentStatus(t)))
       .map(t => t.id)
-    await Promise.all(paused.map(other => torrentAction(other, 'pause').catch(() => {})))
+    // Added to what is held already: for the episode before this one, or for a
+    // film on another device.
+    paused = [...new Set([...paused ?? [], ...others])].filter(id => id !== started.id)
+    await Promise.all(others.map(other => torrentAction(other, 'pause').catch(() => {})))
     await refresh()
   }
 
-  /** Hand the downlink back the moment the film no longer needs it — see `focus`. */
+  /** Hand the downlink back the moment no film needs it any more — see `focus`. */
   async function hold() {
-    if (!paused || !playing.value || !onDisk(playing.value))
+    if (!paused || [playing.value, lent.value].some(p => p && !onDisk(p)))
       return
     const restore = paused
     paused = null
@@ -499,11 +548,11 @@ export const useDownloadsStore = defineStore('downloads', () => {
   }
 
   /**
-   * The torrent `buffer` set a window on. Its folder says the same (`isStream`)
+   * The torrents `buffer` set a window on. Their folder says the same (`isStream`)
    * except for a film streamed from the download folder because no source said
    * how big it was — this is what still deletes that one on the way out.
    */
-  let windowed: number | null = null
+  const windowed = new Set<number>()
 
   /**
    * Give a streamed film its window: the settings' minutes, at this film's
@@ -512,7 +561,7 @@ export const useDownloadsStore = defineStore('downloads', () => {
    * bitrate is a guess.
    */
   async function buffer(id: number, length: number, duration = 0) {
-    windowed = id
+    windowed.add(id)
     const drive = await invoke<DiskSpace>('disk_space', { path: streamDir.value || null }).catch(() => null)
     const held = torrents.value.find(t => t.id === id)?.stats?.progress_bytes ?? 0
     const window = bufferWindow({
@@ -537,33 +586,73 @@ export const useDownloadsStore = defineStore('downloads', () => {
   }
 
   /**
-   * Leaving the player: the torrent it played goes back to what it was
-   * (`planRelease`), and so does everything `focus` paused for it. A film left
-   * half-way is kept either way: it is the next play's head start.
+   * A film nobody is watching any more: its torrent goes back to what it was
+   * (`planRelease`). One left half-way is kept either way: it is the next play's
+   * head start.
    */
-  async function release() {
-    const p = playing.value
-    const restore = paused ?? []
-    playing.value = null
-    paused = null
-    if (!p)
-      return
-
-    // Nothing to do to a link — only the restores below apply.
+  async function settle(p: NonNullable<typeof playing.value>) {
+    // Nothing to do to a link.
     const own = torrents.value.find(t => t.id === p.id)
-    // By id for the windowed one: left within seconds of starting, it may not
+    // By id for a windowed one: left within seconds of starting, it may not
     // have reached the list yet — and it is still a stream.
-    const plan = (own || p.id === windowed) && planRelease({
-      stream: p.id === windowed || isStream(own?.output_folder ?? ''),
+    const plan = (own || windowed.has(p.id)) && planRelease({
+      stream: windowed.has(p.id) || isStream(own?.output_folder ?? ''),
       finished: !!own?.stats?.finished,
       running: p.running,
       watched: !!own && !settings.keepWatched && watched(own.info_hash),
     })
-    if (p.id === windowed)
-      windowed = null
+    windowed.delete(p.id)
     if (plan)
       await torrentAction(p.id, plan).catch(() => {})
-    await unpause(restore)
+  }
+
+  /**
+   * Leaving the player: the torrent it played is settled, unless another device
+   * is reading from it, and what `focus` paused for it starts again.
+   */
+  async function release() {
+    const p = playing.value
+    playing.value = null
+    if (!p)
+      return
+    if (p.id !== lent.value?.id)
+      await settle(p)
+    await hold()
+    await refresh()
+  }
+
+  /**
+   * The film playing here goes to another device, which reads it from this one:
+   * it stays as it is, whatever is played here next, until `giveBack`. One at a
+   * time, so whatever was cast before it is over.
+   */
+  async function lend() {
+    const before = lent.value
+    lent.value = playing.value
+    heard = Date.now()
+    if (before && before.id !== lent.value?.id)
+      await settle(before)
+  }
+
+  /** That device says it is still watching. */
+  function stillLent() {
+    heard = Date.now()
+  }
+
+  /** The other device is done with it. */
+  async function giveBack() {
+    const film = lent.value
+    lent.value = null
+    // Nobody pressed anything else here since: leaving the player is all there is to it.
+    if (!film || film === playing.value)
+      return release()
+    // On this screen by now. The player settles it when it closes, as what it
+    // was before it was ever cast.
+    if (film.id === playing.value?.id)
+      playing.value = { ...playing.value, running: film.running }
+    else
+      await settle(film)
+    await hold()
     await refresh()
   }
 
@@ -585,7 +674,7 @@ export const useDownloadsStore = defineStore('downloads', () => {
   async function prefetch(key: string, options: Parameters<typeof startTorrent>[0]) {
     const p = playing.value
     const own = p && torrents.value.find(t => t.id === p.id)
-    if (!settings.fetchNext || !key || !p || !own || p.id === windowed || isStream(own.output_folder ?? ''))
+    if (!settings.fetchNext || !key || !p || !own || windowed.has(p.id) || isStream(own.output_folder ?? ''))
       return true
     if (settings.playMode === 'stream' || room.value.drive < MIN_LIBRARY || cachedFor(key) || localFor(key))
       return true
@@ -675,7 +764,7 @@ export const useDownloadsStore = defineStore('downloads', () => {
 
   watch(
     () => [
-      uploadLimit(peakUp.value, focused.value != null, probing.value, settings.upLimit * MB),
+      uploadLimit(peakUp.value, watching.value.length > 0, probing.value, settings.upLimit * MB),
       settings.downLimit > 0 ? settings.downLimit * MB : null,
     ] as const,
     ([up, down]) => setLimits(up, down),
@@ -742,15 +831,19 @@ export const useDownloadsStore = defineStore('downloads', () => {
     fits,
     streamDir,
     cap,
-    focused,
+    playing,
     focus,
     buffer,
     release,
+    lend,
+    stillLent,
+    giveBack,
     prefetch,
     seasons,
     fetchSeason,
     metered,
     cachedFor,
+    away,
     unpick,
     titleFor,
     localFor,

@@ -88,6 +88,7 @@ function open(url: string) {
       v-if="updates.status === 'downloading'"
       :model-value="updates.progress * 100"
       :indeterminate="!updates.progress"
+      :aria-label="$t('Downloading')"
       color="primary"
       rounded
       height="6"

@@ -53,6 +53,7 @@ async function choose() {
   <template v-if="native">
     <v-btn
       v-if="!path"
+      v-tooltip="$t('Play a file from this computer')"
       icon
       variant="text"
       color="on-surface"
@@ -60,7 +61,6 @@ async function choose() {
       @click="choose"
     >
       <v-icon :icon="mdiFolderPlayOutline" />
-      <v-tooltip activator="parent" :text="$t('Play a file from this computer')" />
     </v-btn>
 
     <!-- Attached: the same button, but now it also has to be possible to point

@@ -1,4 +1,5 @@
 import type { AudioChoice, AudioSettings } from '~/utils/audio'
+import type { CastTarget } from '~/utils/cast'
 import type { KeyOverrides } from '~/utils/keys'
 import type { SubtitleStyle } from '~/utils/subtitles'
 import type { PlayMode } from '~/utils/torrents'
@@ -225,7 +226,7 @@ export const useSettingsStore = defineStore('settings', () => {
    * dialog's own `!address.trim()` threw while rendering — so casting worked
    * exactly once per install and then the dialog never opened again.
    */
-  const castTarget = useLocalStorage<{ name: string, address: string, code: string } | null>(
+  const castTarget = useLocalStorage<CastTarget | null>(
     'ventic.castTarget',
     null,
     { serializer: StorageSerializers.object },
@@ -285,6 +286,8 @@ export const useSettingsStore = defineStore('settings', () => {
   const autoSubs = useLocalStorage(scoped('ventic.autoSubs'), true)
   /** ISO 639 code, as the player last chose or the settings page last set. */
   const subLang = useLocalStorage(scoped('ventic.subLang'), '')
+  /** The language of the second line, at the top of the picture. Empty for none — see useSecondSubtitle. */
+  const secondSub = useLocalStorage(scoped('ventic.secondSub'), '')
   /**
    * API keys of the user's own, which are what turn SubDL and SubSource on —
    * see `searchSubdl`, `searchSubSource`. The household's rather than a
@@ -342,5 +345,5 @@ export const useSettingsStore = defineStore('settings', () => {
     subs.value = { ...SUBTITLE_DEFAULTS }
   }
 
-  return { locale, theme, source, themeFromArt, colourFromPicture, customCss, uiScale, reduceEffects, sources, disabledSources, activeSources, quality, playlists, tmdbKey, downLimit, upLimit, wifiOnly, closeToTray, castReceive, castName, castAsk, castCode, castTarget, downloadDir, playMode, keepWatched, fetchNext, airNotify, bufferAhead, bufferBehind, subs, autoSubs, subLang, subdlKey, subsourceKey, audio, audioByTitle, audioFor, setAudioFor, audioTrack, fill, keys, resetSubs }
+  return { locale, theme, source, themeFromArt, colourFromPicture, customCss, uiScale, reduceEffects, sources, disabledSources, activeSources, quality, playlists, tmdbKey, downLimit, upLimit, wifiOnly, closeToTray, castReceive, castName, castAsk, castCode, castTarget, downloadDir, playMode, keepWatched, fetchNext, airNotify, bufferAhead, bufferBehind, subs, autoSubs, subLang, secondSub, subdlKey, subsourceKey, audio, audioByTitle, audioFor, setAudioFor, audioTrack, fill, keys, resetSubs }
 })

@@ -8,6 +8,8 @@ import { mdiCheck, mdiDownload } from '@mdi/js'
 // `type`/`id` are what the download is filed under, so that pressing Play on
 // this title later finds the copy this button fetched instead of searching for
 // another one.
+defineOptions({ inheritAttrs: false })
+
 const props = defineProps<{
   type?: MediaType
   id?: string | number
@@ -24,6 +26,8 @@ const key = computed(() => props.type && props.id
 
 const state = ref<'idle' | 'busy' | 'done'>('idle')
 const error = ref('')
+/** Said out loud, not in a tooltip: a television has none, and there the button turned into "Retry download" with no word of why. */
+const said = ref(false)
 
 const done = computed(() => state.value === 'done')
 
@@ -46,6 +50,7 @@ async function download() {
   }
   catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
+    said.value = true
     state.value = 'idle'
   }
 }
@@ -53,6 +58,7 @@ async function download() {
 
 <template>
   <v-btn
+    v-bind="$attrs"
     :prepend-icon="done ? mdiCheck : mdiDownload"
     :loading="state === 'busy'"
     :color="error ? 'error' : undefined"
@@ -62,6 +68,10 @@ async function download() {
     @click="done || download()"
   >
     {{ done ? $t('In downloads') : error ? $t('Retry download') : $t('Download') }}
-    <v-tooltip v-if="error" activator="parent" :text="error" />
   </v-btn>
+  <!-- At the top on a television: the row of buttons is at the foot of its
+       screen, and along the bottom this covered the one that was pressed. -->
+  <v-snackbar v-model="said" :location="isTv() ? 'top' : 'bottom'" timeout="8000">
+    {{ error }}
+  </v-snackbar>
 </template>

@@ -16,6 +16,8 @@ const type = computed(() => route.params.type as MediaType)
 const id = computed(() => String(route.params.id))
 
 const { data: media, status, error } = useMediaDetail(type, id)
+/** The wordmark would not load: the title in plain type takes its place. */
+const lostLogo = ref(false)
 const { data: collection } = useCollection(() => media.value?.collection?.id)
 /** The series' own page — its art, its overview and the next film in it. */
 const collectionLink = computed(() => media.value?.collection ? localePath(`/collection/${media.value.collection.id}`) : undefined)
@@ -34,9 +36,9 @@ const meta = computed(() => {
     m.type === 'movie'
       ? runtimeText(m.runtime)
       : m.episodeCount
-        ? $t('{seasons} seasons · {episodes} episodes', { seasons: m.seasons.length, episodes: m.episodeCount })
+        ? `${$t('{count} season | {count} seasons', { count: m.seasons.length })} · ${$t('{count} episode | {count} episodes', { count: m.episodeCount })}`
         : '',
-    m.status,
+    statusText(m.status),
     m.companies.join(', '),
   ].filter(Boolean)
 })
@@ -225,10 +227,11 @@ const playLabel = computed(() => [
             <!-- max-w-full: a wordmark is a wide image, and `max-w-md` alone is
                  wider than a phone — the title ran off the side of the screen. -->
             <img
-              v-if="media.logo"
+              v-if="media.logo && !lostLogo"
               :src="logoUrl(media.logo)!"
               :alt="media.title"
               class="max-h-16 max-w-full self-start object-contain drop-shadow-[0_2px_24px_rgba(0,0,0,0.6)] sm:max-h-24 sm:max-w-md"
+              @error="lostLogo = true"
             >
             <h1 v-else class="text-headline-medium font-bold drop-shadow-[0_2px_24px_rgba(0,0,0,0.6)] sm:text-headline-large">
               {{ media.title }}
@@ -254,7 +257,7 @@ const playLabel = computed(() => [
               <span class="flex items-center gap-1 opacity-100">
                 <v-icon :icon="mdiStar" size="14" class="text-amber-400" />
                 <span class="font-medium">{{ media.rating.toFixed(1) }}</span>
-                <span class="opacity-60">({{ media.votes.toLocaleString(uiLocale()) }})</span>
+                <span class="opacity-80">({{ media.votes.toLocaleString(uiLocale()) }})</span>
               </span>
               <span v-if="media.certification" class="rounded border border-outline-variant px-1.5 py-0.5 text-label-small">
                 {{ media.certification }}
@@ -266,14 +269,14 @@ const playLabel = computed(() => [
               <v-chip v-for="genre in media.genres" :key="genre.id" size="small" :text="genre.name" />
             </div>
 
-            <p class="max-w-3xl text-body-medium opacity-85">
+            <p dir="auto" class="max-w-3xl text-body-medium opacity-85">
               {{ media.overview || $t('No overview.') }}
             </p>
 
             <dl v-if="credits.length" class="grid grid-cols-1 gap-x-6 gap-y-1 text-body-small sm:grid-cols-2 lg:max-w-2xl">
               <div v-for="row in credits" :key="row.label" class="flex gap-2">
                 <!-- Wide enough for "Original language" on one line. -->
-                <dt class="w-28 shrink-0 opacity-50">
+                <dt class="w-28 shrink-0 opacity-60">
                   {{ row.label }}
                 </dt>
                 <!-- Two lines before it gives up: a film written by three
@@ -355,17 +358,14 @@ const playLabel = computed(() => [
                 <!-- Whole-title mark. For a show that's a manual override — the
                      app can't know every episode has been seen without a season
                      fetch, and the per-episode ticks already say it. -->
-                <v-btn icon variant="text" color="on-surface" :size="mobile ? 'default' : 'large'" @click="library.toggleWatched(media)">
+                <v-btn v-tooltip="library.isWatched(media) ? $t('Mark unwatched') : $t('Mark watched')" icon variant="text" color="on-surface" :size="mobile ? 'default' : 'large'" @click="library.toggleWatched(media)">
                   <v-icon :icon="library.isWatched(media) ? mdiEye : mdiEyeOutline" :color="library.isWatched(media) ? 'primary' : undefined" />
-                  <v-tooltip activator="parent" :text="library.isWatched(media) ? $t('Mark unwatched') : $t('Mark watched')" />
                 </v-btn>
-                <v-btn icon variant="text" color="on-surface" :size="mobile ? 'default' : 'large'" @click="library.toggleWatchlist(media)">
+                <v-btn v-tooltip="library.inWatchlist(media) ? $t('Remove from watchlist') : $t('Add to watchlist')" icon variant="text" color="on-surface" :size="mobile ? 'default' : 'large'" @click="library.toggleWatchlist(media)">
                   <v-icon :icon="library.inWatchlist(media) ? mdiBookmark : mdiBookmarkOutline" :color="library.inWatchlist(media) ? 'primary' : undefined" />
-                  <v-tooltip activator="parent" :text="library.inWatchlist(media) ? $t('Remove from watchlist') : $t('Add to watchlist')" />
                 </v-btn>
-                <v-btn icon variant="text" color="on-surface" :size="mobile ? 'default' : 'large'" @click="library.toggleFavourite(media)">
+                <v-btn v-tooltip="library.isFavourite(media) ? $t('Remove from favourites') : $t('Favourite')" icon variant="text" color="on-surface" :size="mobile ? 'default' : 'large'" @click="library.toggleFavourite(media)">
                   <v-icon :icon="library.isFavourite(media) ? mdiHeart : mdiHeartOutline" :color="library.isFavourite(media) ? 'primary' : undefined" />
-                  <v-tooltip activator="parent" :text="library.isFavourite(media) ? $t('Remove from favourites') : $t('Favourite')" />
                 </v-btn>
               </div>
             </div>

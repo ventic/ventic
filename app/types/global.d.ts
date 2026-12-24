@@ -28,3 +28,9 @@ declare module 'virtual:flags' {
   const svgs: Record<string, string>
   export default svgs
 }
+
+/** Every shipped theme's colours — see `loadThemes` in theme/themes.ts. */
+declare module 'virtual:themes' {
+  const themes: Record<import('~/theme/presets').ThemeName, import('vuetify').ThemeDefinition>
+  export default themes
+}

@@ -3,14 +3,14 @@ import type { ThemeName } from '~/theme/presets'
 import { mdiCheck } from '@mdi/js'
 import { fromHue, hueOf, scheme } from '~/theme/palette'
 import { PRESET_LIST, PRESETS } from '~/theme/presets'
-import { isGenerated } from '~/theme/themes'
+import { isGenerated, loadThemes } from '~/theme/themes'
 
 const settings = useSettingsStore()
 const ui = useUiStore()
-// Every fixed theme's colours, as Vuetify was handed them at build time. Reading
-// them back is free; building them here was all 26 palettes' colour science as
-// the grid opened, which was most of the 0.7 s this page took on the test TV.
-const vuetifyThemes = useTheme().themes
+// Every fixed theme's colours, worked out with the build. Reading them is free;
+// building them here was all 26 palettes' colour science as the grid opened,
+// which was most of the 0.7 s this page took on the test TV.
+const shipped = await loadThemes()
 
 const tv = isTv() === true
 
@@ -47,7 +47,7 @@ const live = {
 
 /** What a tile paints: the theme's own colours, and the background it brings. */
 function preview(name: ThemeName) {
-  const c = isGenerated(name) ? live[name as 'generated'].value : vuetifyThemes.value[name]!.colors
+  const c = isGenerated(name) ? live[name as 'generated'].value : shipped[name].colors!
   return {
     background: c.background as string,
     panel: c['surface-container-high'] as string,
@@ -161,6 +161,7 @@ const spectrum = `linear-gradient(to right, ${Array.from({ length: 13 }, (_, i) 
       <v-slider
         v-if="!tv"
         v-model="hue"
+        :name="$t('Colour')"
         class="spectrum"
         :style="{ '--spectrum': spectrum }"
         :color="settings.source"

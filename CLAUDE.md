@@ -114,6 +114,13 @@ keeps glued to a box in the page. Targets desktop **and Android TV**.
   `bun run check:player` holds the command name across the three files that have
   to agree on it — nothing else does, and the failure is a film that plays
   perfectly and a screen that blanks twenty minutes in.
+- **The close button hides the window by default, and a film has to hear of it.**
+  *Close to tray* (`app.vue`) sets `ui.inTray` before it hides: a film pauses
+  where it is and goes on downloading, a channel is left, since paused it would
+  hold the one stream many subscriptions allow. mpv takes no command before a
+  file is open, so the pause is asked for again at `loaded`. Coming back the other
+  way, a cast brings the window up itself (`show_window` in `play`, cast.rs), or a
+  film sent to a hidden Ventic is only ever heard. `check:boot` holds both.
 - **The desktop's media keys are `media_session`, and only Linux answers yet.**
   `src-tauri/src/media.rs` publishes the film on screen as an MPRIS player
   (`org.mpris.MediaPlayer2.ventic`) and hands what `playerctl`, a panel widget
@@ -172,6 +179,22 @@ keeps glued to a box in the page. Targets desktop **and Android TV**.
   Android's own *Block connections without VPN* is better than ours, so both
   get a line pointing at their own answer. `cargo test --lib vpn` binds a real
   leecher away from a loopback seeder and fails if it gets a byte.
+- **A SOCKS5 proxy is mostly what has to be switched off with it.** librqbit's
+  own `proxy_url` carries what is TCP — peers and HTTP trackers — and the rest
+  would still leave from the real address, where one announce undoes the whole
+  setting. So `proxy::apply` (`src-tauri/src/proxy.rs`) takes the DHT, the peer
+  port and local discovery away, and the vendored engine asks a UDP tracker over
+  HTTP on the same port instead (`over_http`; two of the app's six trackers
+  answer that way). Anything new that talks to a swarm has to go through the
+  proxy or be turned off there. A dead proxy stops torrents rather than letting
+  them go direct, and a setting that can't be read back becomes a proxy nobody
+  answers at (`NOWHERE`), for the same reason. The price is fewer peers, which
+  the settings page says. It is reached through the interface the VPN setting
+  names, loopback excepted, and restarts the engine through the same loop. The
+  file it lives in (`engine-proxy`, app data) holds a password, so it is in no
+  backup. A magnet lookup runs inside its own HTTP request and used to outlive
+  `Session::stop`, still on the old proxy *and* the old interface: that is
+  `until_stopped` in VENTIC.md. `cargo test --lib proxy` holds all of it.
 - Linux uses the system mpv; Windows has none, so `scripts/build/mpv.ts`
   downloads one into `src-tauri/mpv/` and `tauri.windows.conf.json` bundles it as
   a resource. The build scripts call that before invoking tauri — a missing
@@ -224,6 +247,16 @@ keeps glued to a box in the page. Targets desktop **and Android TV**.
   OpenSubtitles turns generic agents away, so both go through Rust (`http()`).
   Don't scrape, and don't build on services that do (Wyzie, the "unofficial"
   APIs): OpenSubtitles' site is captchas and its terms say no.
+- **A subtitle file of the user's own is the fifth place, and it wins.** The
+  panel's *Choose a file…* is a plain `<input type="file">`, so what arrives is
+  bytes and never a path: they go through `probe` like any other file and reach
+  mpv as text (`mpvSource`). Kept with the film as `own`, it comes back ahead of
+  the film's own tracks — whoever went and found a file had seen what the film
+  came with — until one of those is picked over it (`disownSubtitle`). There is
+  no row on a television, which has nothing to choose a file with, and no
+  `accept` on Android, where a type the system has no name for (`.ass`) is a
+  file that can't be tapped. `parseCues` reads ASS as well as SRT, for its words
+  alone: the page draws those, and mpv, handed the whole file, draws the styling.
 - **Offline is whatever a download fetched while there was a network.**
   `downloads.start(…, keep)` hands every download to `prepareOffline`
   (`utils/offline.ts`) as it is added — not as it finishes, because Android
@@ -236,11 +269,19 @@ keeps glued to a box in the page. Targets desktop **and Android TV**.
   Shows and Home list what `onDevice` holds and a banner says so; the player
   puts the kept subtitles on with no search. `online` is not just
   `navigator.onLine`, which an always-on VPN keeps true with Wi-Fi and data
-  off: TMDB giving no answer at all also counts (`tmdb()`), and only
+  off: TMDB giving no answer at all also counts (`tmdb()`, which gives up on one
+  after 15 s and asks once more before saying so — a single lost page used to put
+  the list being scrolled on its offline list), and only
   `reachable` — a `no-store` request — says it is back, because the HTTP cache
-  answers TMDB pages with no network. Pictures are kept past that cache too
-  (`keepImage`): TMDB's CORS header comes only with an `Origin` and no `Vary`,
-  so the copy the title page's `<img>` cached fails a `fetch`. A cast carries
+  answers TMDB pages with no network. Which kind it is the banner has to say:
+  `blocked` is a network that answers and a TMDB that doesn't (some providers and
+  DNS filters block it), found out by asking one other address the app reads
+  anyway. A file of the user's own (`ventic.local`) is on the device like any
+  download: readied as it is filed, kept and listed the same. Pictures are kept
+  past that cache too (`keepImage`): TMDB's CORS header comes only with an
+  `Origin` and no `Vary`, so the copy the title page's `<img>` cached fails a
+  `fetch`. One that isn't kept is the placeholder (`MediaPoster`'s `fail`) until
+  the network is back (`returns`), never the browser's broken-image icon. A cast carries
   the subtitles on screen the same way (`CastSubtitle`) — the text, not a link,
   so the television neither searches nor spends a download.
 - **Chapters are mpv's alone.** The seek bar's marks, the chapter name in its
@@ -251,6 +292,21 @@ keeps glued to a box in the page. Targets desktop **and Android TV**.
   browser by having nothing to show. Audio delay is mpv's alone for the same
   kind of reason, and the panel offers it only `native`; crop-to-fill is the
   one that reaches all three (`panscan`, `object-fit`, ExoPlayer's resize mode).
+- **An output that goes away must not take the audio track with it.** Without
+  `audio-fallback-to-null` mpv that can open no device deselects the track
+  (`aid=no`) and nothing brings it back, `ao-reload` included — so a Bluetooth
+  speaker switched off ended the sound for the rest of the film. With it the
+  track plays into nothing, `current-ao` says `null`, and the player's poll asks
+  for `ao-reload` every few seconds until a device answers. The option is in all
+  three mpv backends; `check:player` holds it.
+- **The sleep timer leaves the player, it doesn't pause it** (`utils/sleep.ts`):
+  leaving saves the place, and a television holds its screen on for a paused
+  film. It lives on the `ui` store because the next episode is a new player.
+- **The second subtitle line is `useSecondSubtitle`**, mpv's `secondary-sid` or
+  the page's own cues. On Android it is downloaded files only: ExoPlayer hands
+  over the text of one embedded track, the main line's. Put back by itself it
+  never spends a metered download. mpv places the *foot* of that text, so
+  `secondPos` has to add the height of it to clear the title bar.
 - **The volume levelling is one setting and two implementations**, because
   there is no filter graph on Android. `app/utils/audio.ts` owns both: mpv is
   handed a `lavfi` chain over the `af` command (dynaudnorm for the levelling,
@@ -293,6 +349,16 @@ keeps glued to a box in the page. Targets desktop **and Android TV**.
   every other file the first time one of them was played. `check:downloads`
   drives the real store through all of it against a fake engine — the only
   check that runs a store, because the bug was in the wiring.
+- **A download on a drive that isn't plugged in is `away`, not gone.** The engine
+  starts without it and keeps it in its session file, but `prune` in the downloads
+  store drops what the engine doesn't hold, so one launch without the drive cost
+  every film on it its `ventic.cached` entry for good. `src-tauri/src/away.rs`
+  compares the file with the session before the HTTP API is up
+  (`downloads_away`), `prune` keeps those and `cachedFor` answers none of them,
+  and the downloads page names the folder. When the folder is there again, or is
+  another one than it was (an empty mount point is a folder too), the engine
+  starts over through the same loop a VPN does. `cargo test --lib away` and
+  `check:downloads` hold it.
 - **A film this device can't keep streams through a buffer instead.**
   `shouldStream` in `utils/torrents.ts` is the whole decision. *Automatic*
   (Settings → Storage) downloads a film that fits the budget — everything played
@@ -335,7 +401,8 @@ keeps glued to a box in the page. Targets desktop **and Android TV**.
   `check:perf`, `check:android-downloads`, `check:updates`, `check:supporters`,
   `check:audio`, `check:people`, `check:cast`, `check:iptv`, `check:i18n`,
   `check:macos`, `check:signing`, `check:play-notes`, `check:steps`,
-  `check:settings-search`, `check:downloads`, `check:profiles`, `check:ratings`, `check:calendar`).
+  `check:settings-search`, `check:downloads`, `check:profiles`, `check:ratings`, `check:calendar`,
+  `check:import`).
   Add to those rather than pulling in a test framework. `bun run check` runs
   every one of them — it reads the names out of package.json rather than holding
   a list, so a check added today is in that sweep today. `bun run check:types` is
@@ -345,17 +412,25 @@ keeps glued to a box in the page. Targets desktop **and Android TV**.
   `resolutions` pin in package.json is for; vue-tsc patches `tsc.js` at load and
   a stripped redistribution has nothing to patch. The Rust half has `cargo test`
   beside it, which is where the two servers in `cast.rs` are held.
-- **Every theme is generated, then contradicted.** `scheme()` in
+- **Every theme is generated, then contradicted, with the build.** `scheme()` in
   `app/theme/palette.ts` turns one colour into the whole MD3 token set with
-  Google's own generator (`@material/material-color-utilities`), and `build()` in
-  `themes.ts` lays a theme's hand-picked surfaces back over it — so a theme is
-  the two or three colours it is actually *about*, and the forty-odd roles
-  nothing here picks still exist and still contrast. Don't add a colour to one
-  theme's `colors` block alone: it silently goes missing from the other 27. The
-  user's own palette is different again — `generated`/`generatedLight` are
-  placeholders registered at boot whose colours are recomputed from
-  `settings.source` in `applyTheme`, because Vuetify sizes its stylesheet from
-  the themes it was built with and can't be handed a new one at runtime.
+  Google's own generator (`@material/material-color-utilities`), and `build.ts`
+  lays a theme's hand-picked surfaces back over it — so a theme is the two or
+  three colours it is actually *about*, and the forty-odd roles nothing here
+  picks still exist and still contrast. Don't add a colour to one theme's
+  `colors` block alone: it silently goes missing from the other 27. The user's
+  own palette is different again — `generated`/`generatedLight` are placeholders
+  whose colours are recomputed from `settings.source` as they are painted.
+- **Vuetify is started with four themes and the one in use, never all 28.** It
+  writes a block of CSS for every theme it knows, at every launch and again at
+  every change of colour: 211 KB to paint one. So `REGISTERED` in `themes.ts` is
+  the two every other theme is laid over and the two generated ones;
+  `plugins/theme.client.ts` adds the user's own on `vuetify:before-create`, so
+  the first page is drawn in it; and `prepareTheme` adds another as it is picked.
+  The colours of the rest are `virtual:themes`, a file nuxt.config writes out of
+  `build.ts`. Nothing the app starts on may import `palette.ts` or `build.ts` —
+  that is Google's library, a tenth of the bundle, in every launch — so go
+  through `loadPalette()`. `check:theme` holds both.
 - **`app/theme/presets.ts` is the whole registry**, one entry per theme: the
   Vuetify palettes, the settings grid and the order it lists them in are all
   derived from that table, so adding a theme is adding an entry and nothing
@@ -373,11 +448,21 @@ keeps glued to a box in the page. Targets desktop **and Android TV**.
   frame rate for an effect invisible at 43x20). And anything mounted in bulk
   wants `content-visibility: auto` with a `contain-intrinsic-size` — it is worth
   more than everything else here put together (2.2x on the browse pages), and
-  the reserved size has to be right or the scrollbar jumps. The effects that
+  the reserved size has to be right or the scrollbar jumps. It saves the paint and
+  not the building, so a list that can be thousands long is drawn as it is
+  scrolled as well (`LibraryBrowser`). The effects that
   can't be made cheap sit behind `settings.reduceEffects` instead, which is one
   class on `<html>` and one block in `assets/css/layers.css` — put new ones
   there rather than teaching a component about the setting. `bun run check:perf`
   holds the shape of it; the numbers are in that script's header.
+- **While a film plays on Android the page asks for no frames at all.** A
+  `requestAnimationFrame` loop is handed a frame sixty times a second whether or
+  not anything changed, and a WebView's frame is the app's window drawn again
+  over the picture. The player had one for its whole life, for a seek bar that
+  moves a quarter of a pixel a second: now the clock there is a 50 ms timer, and
+  the bar steps a four-thousandth of the film at a time everywhere. The loop is
+  left where mpv has a window to be kept on its box. To see it, trace
+  `devtools.timeline` with the controls away and count `Commit`: it is zero.
 - **On Android the process is the app, and it gets exactly one `run()`.** wry
   starts the Rust side from a `ProcessLifecycleOwner` observer that ignores being
   added a second time, so a `finish()`ed activity in a process Android kept alive
@@ -450,12 +535,27 @@ keeps glued to a box in the page. Targets desktop **and Android TV**.
   `media3-exoplayer-hls` is in the Android gradle file: without it
   `DefaultMediaSourceFactory` cannot read an `.m3u8`, and every channel fails
   there and nowhere else. `ventic.playlists` is in `backup.ts`'s `SECRET` set —
-  an Xtream URL carries the account's password — and the Sources line holds
+  an Xtream URL carries the account's password. That is also why no error may
+  print an address: plugin-http words a dead host as `error sending request for
+  url (…)`, login and all, and a debrid addon's URL is its user's key. A request
+  to a server of the user's own goes through `plainly` (`utils/plainly.ts`),
+  which says it in a sentence and names the host alone. And the Sources line holds
   here too: no default playlist, no bundled index, no link to one anywhere in
   the repo. Deliberately absent, each a project rather than a function: EPG
   (XMLTV) and a guide, catch-up and DVR, and Xtream's VOD and series
   libraries. `bun run check:iptv` holds both parsers and those two invisible
   seams.
+- **Channel up and down walk the list Live TV was showing.** The page leaves it
+  on `ui.lineup` as it is left (filtered, favourites first, and a copy: starring
+  a channel from the player reorders the live one under the next press), the
+  route carries which row this is (`ch`, since a playlist repeats names *and*
+  addresses), and the player emits `tune` for `watch.vue` to `replace` the route.
+  A channel is another URL, so it is another player, as the next episode is.
+  `zap` opens a channel only once the presses stop: many subscriptions allow
+  one stream at a time. It is read before the player's `started` check, because
+  a channel that won't open is the one to step past. On a television up and down
+  are the channel while nothing in the bar has focus, and OK opens the bar; for a
+  film down still does.
 - **Casting is the `url` path pointed sideways.** "Play this on the TV" sends a
   *URL*, never a torrent, so the receiving device plays it exactly as it plays a
   debrid link or a live channel — `?url=` in `watch.vue`, not a line of the
@@ -487,9 +587,11 @@ keeps glued to a box in the page. Targets desktop **and Android TV**.
   `bun run check:cast` can reach it. That sweep must stop before a film is
   handed over: 253 probes in flight are 253 connections competing with the one
   the other device is opening to pull the film, which showed up as a television
-  that spun for ever unless you waited for the list to fill first. Two seams no compiler sees: leaving the
-  player while casting must **not** call `downloads.release()`, which pauses the
-  torrent the other device is reading from, and `Downloads.kt` polls port 3231
+  that spun for ever unless you waited for the list to fill first. Two seams no compiler sees: a film
+  that is cast has to be *lent* (`downloads.lend()`, given back by
+  `downloads.giveBack()` at every end of a cast), or leaving the player - or the
+  next film played on this screen - pauses the torrent the other device is
+  reading from, or deletes a stream under it; and `Downloads.kt` polls port 3231
   so a finished film being cast still counts as work — without it Android
   freezes the process and the stream stops. A third seam is nobody's code
   at all: 3231 is an **inbound** port on the *sending* machine, and a desktop
@@ -521,6 +623,37 @@ keeps glued to a box in the page. Targets desktop **and Android TV**.
   in and never paused started the television from the top. `ventic.castCode` and `ventic.castTarget` are in `backup.ts`'s
   `SECRET` set. LAN only and opt-in; there is no relay, no NAT traversal and no
   account, for the same reason the library has none.
+- **A television with no Ventic is the same cast in another language.** Most sets
+  carry a DLNA renderer, a player that opens a URL when told to, so
+  `CastDevice.tv` marks one and `castFilm`/`stopCast` branch on it. Sending only:
+  nothing is announced on the network and there is no library to browse, which is
+  what a media server is and this isn't. `src-tauri/src/dlna.rs` finds sets,
+  carries the requests and serves the film; `utils/dlna.ts` is the conversation;
+  `stores/television.ts` asks how it is going every three seconds, because a set
+  reports nothing — not where it is, not that it was stopped — and that store is
+  what records progress and takes the film off the network at the end. What isn't
+  obvious, each found against a real renderer (Macast) rather than the spec: the
+  search asks every address on the /24 as well as the multicast group, since a
+  default-deny firewall drops the answers to the group; it does so from several
+  sockets, or packets for addresses nobody has fill one and a 1 s search takes 7;
+  `MX` goes in every question, or some stop answering anybody. `PLAYING` is said
+  by plenty before the file is open and in front of a closed firewall, so a cast
+  counts only once the set has come for the film (`dlna_asked`) and the seek to
+  the resume point is checked rather than believed (`resumeAt`). The film goes out
+  through `/upnp/tv/<key>/film.<ext>` rather than librqbit's stream, because a set
+  chooses its decoder by the MIME type — the name *it* lists for one
+  (`mimeFor`) — and by DLNA headers, reads subtitles off a second URL with the
+  delay already in the times, and often can't open https, so a link is passed
+  through. Requests to a set don't use `tauri-plugin-http`, which insists on an
+  `Origin`. `bun run check:cast` has a set made of strings and
+  `cargo test --lib dlna` the serving; no real television has been tried yet.
+- **`local_ip()` steps back from a tunnel.** The address the internet is reached
+  by is the VPN's while one is up, and casting then searched the VPN's network and
+  put its address in the phone's QR code. `home_ip` in cast.rs takes the home
+  network's instead, and only then: with no tunnel the routing table is right.
+- **Serving a film holds the machine awake, not the screen** (`awake::serving`,
+  called by `cast_share`). The player was what kept it up, and a cast closes the
+  player — so a laptop left alone went to sleep and the television stopped.
 - **A phone is the keyboard a remote isn't, and the cast receiver serves it.**
   Onboarding is "type a URL", which is the one thing a d-pad is worst at. So
   *Settings → Use your phone* shows a QR code and the receiver (`cast_receive`,
@@ -547,6 +680,17 @@ keeps glued to a box in the page. Targets desktop **and Android TV**.
   has. Trakt used to be the second copy and was taken out when it stopped being
   free — don't reintroduce a scrobbler or a "connect an account" button on the
   way to something else.
+- **A list from IMDb or Letterboxd comes in as a file, once.** That is the line
+  above and not a way round it: no account, no scrobbling back. `utils/import.ts`
+  reads the CSV or the zip by its column *names* (both sites have moved theirs)
+  and asks TMDB which title each row is, by IMDb id or by a title and year that
+  match exactly - anything less is listed for the user, because a film marked
+  watched that never was is worse than one left out. It goes in through
+  `library.bring`, which only ever adds: what this library already says about a
+  title was done here, and is right. Dates come from the file, so History isn't a
+  thousand films watched tonight. `roomFor` asks localStorage for the space first,
+  since a map that no longer fits is right on screen and gone after a restart.
+  `bun run check:import` holds it; `--live` asks the real TMDB.
 - **The sync is the backup file, fetched before it is written and merged rather
   than assigned.** That is the whole difference between the two: a restore is
   "this file wins", a sync is two devices that were both used. Three things make
@@ -836,6 +980,24 @@ keeps glued to a box in the page. Targets desktop **and Android TV**.
   SubSource's names and the language picker. `check:subtitles` runs it against
   an ICU trimmed to exactly what the devices lacked, so a new UI or provider
   language the WebView can't name fails there.
+- **A counted phrase is one key with a pipe** - `$t('{count} episode |
+  {count} episodes', { count })` - and each catalog writes as many forms as its language
+  has, in the order `i18n/plurals.ts` numbers them (four in Slovenian, one with
+  no pipe in Japanese). The table is hand-written because a television's trimmed
+  ICU has no `Intl.PluralRules` for half of them; `check:i18n` holds it against
+  a full one, and holds every catalog to the number of forms it owes.
+- **The saved language goes in before the first page, not from `app.vue`.**
+  `plugins/00.locale.client.ts` awaits the catalog and has to stay the first
+  plugin by name: anything that asks TMDB for something before it asks in
+  English, and nothing asks twice, so Home's first rows were English until the
+  app was closed.
+- **TMDB answers a missing translation with an empty string, never with
+  English.** `withEnglish` in `utils/tmdb.ts` makes the second, `en-US` request,
+  only when something came back empty and never in English; titles, seasons,
+  episodes and collections go through it. Two more things it never translates
+  are ours to: a title's status (`statusText`) and the "Season 2" / "Episode 5"
+  it invents for the unnamed (`seasonName`, `toEpisode`). The text may then be
+  in another language than the page, hence `dir="auto"` on every summary.
 - **No language in the URL** (`strategy: 'no_prefix'`), so a path is just a
   path and `setLocale` swaps the catalog in place without navigating. Prefixed
   routes are for crawlers and shareable localised links; a bundle behind a Tauri
@@ -947,9 +1109,10 @@ be published:
   font on the system grey, and unreachable from a remote. Worse, it is the one
   tooltip `layers.css`'s `html.tv .v-tooltip { display: none }` cannot hide, so
   it is exactly the affordance a television must not get. Write
-  `v-tooltip:top="$t('…')"` on the element instead (the directive; the
-  `<v-tooltip activator="parent" :text="…" />` child does the same where a
-  component is in the way). A `title` on a *component* is only a prop where the
+  `v-tooltip:top="$t('…')"` on the element instead, component or not. It is also
+  what names an icon-only button for a screen reader (`plugins/tooltip.client.ts`
+  sets the `aria-label`), so don't use a `<v-tooltip>` child: that one names
+  nothing and mounts for every button there is. A `title` on a *component* is only a prop where the
   component declares one — `v-card`, `settings-section`, `library-browser` do;
   `v-btn`, `v-icon` and `v-slider` do not, and each quietly passed it through to
   its root element and grew the native tooltip that way. So the

@@ -5,7 +5,9 @@ import {
   mdiContentSaveOutline,
   mdiFolderOpenOutline,
   mdiLinkOff,
+  mdiPlaylistPlus,
   mdiRestore,
+  mdiStop,
   mdiSync,
 } from '@mdi/js'
 import { isTauri } from '@tauri-apps/api/core'
@@ -27,6 +29,20 @@ const DOCUMENTS = useTauriFsBaseDirectory.Document
 
 const library = useLibraryStore()
 const sync = useSyncStore()
+const lists = useImportStore()
+
+/** A television has nothing to choose a file with; what is brought in elsewhere gets there by sync. */
+const canPick = isTv() !== true
+const listInput = ref<HTMLInputElement | null>(null)
+
+async function chosenList(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (file)
+    await lists.read(file.name, new Uint8Array(await file.arrayBuffer()))
+  // Or the same file chosen again, which is what a retry is, says nothing.
+  input.value = ''
+}
 
 /**
  * A folder on a server the user already has, and nothing else. WebDAV is the one
@@ -130,13 +146,13 @@ function apply() {
       :hint="$t('Keep what you have watched in step across every screen you use Ventic on. There is no Ventic account and no server of ours in the middle: the app keeps one small file in storage you already have, and every device reads and writes that same file.')"
       :keywords="$t('cloud, WebDAV, Nextcloud, ownCloud, across devices, synchronise, synchronize, multiple devices')"
     >
-      <p class="text-body-medium max-w-prose opacity-70">
+      <p class="text-body-medium opacity-70">
         {{ $t('Anything that speaks WebDAV works: a hosted drive, a Nextcloud or ownCloud, a NAS, or any server of your own that accepts a file. Paste the address of a folder there and Ventic keeps a {file} inside it. Nothing is uploaded until you do.', { file: 'ventic-sync.json' }) }}
       </p>
 
       <!-- One address that works as typed, because "anything that speaks
            WebDAV" is not something you can paste. -->
-      <p class="text-body-small max-w-prose opacity-70">
+      <p class="text-body-small opacity-70">
         {{ $t('Koofr is the quickest to set up: sign up, make an app password under Preferences, then use {url} with your email as the username. A Nextcloud or ownCloud one looks like {other} instead.', {
           url: KOOFR,
           other: 'https://your-server/remote.php/dav/files/you',
@@ -192,7 +208,7 @@ function apply() {
         :label="$t('Show password')"
       />
 
-      <p class="text-body-small max-w-prose opacity-70">
+      <p class="text-body-small opacity-70">
         {{ $t('Most servers let you make a password that only works for one app. Use one of those here instead of your account password. It is stored on this device, and a backup file never carries it.') }}
       </p>
 
@@ -210,7 +226,7 @@ function apply() {
         />
       </div>
 
-      <p class="text-body-small max-w-prose opacity-70">
+      <p class="text-body-small opacity-70">
         {{ $t('Downloaded files, the folder they are kept in, your playlists and anything holding a password stay on this device whatever is switched on.') }}
       </p>
 
@@ -243,7 +259,7 @@ function apply() {
         {{ $t('Not synced yet. Press Sync now, or wait: Ventic syncs on its own every few minutes and whenever a film ends.') }}
       </p>
 
-      <p class="text-body-small max-w-prose opacity-70">
+      <p class="text-body-small opacity-70">
         {{ $t('Two screens are merged, so if you watch one thing here and another there, both are kept. Removing a film from a list removes it everywhere.') }}
       </p>
     </settings-section>
@@ -317,6 +333,82 @@ function apply() {
           </v-card-actions>
         </v-card>
       </v-dialog>
+    </settings-section>
+
+    <settings-section
+      v-if="canPick"
+      :title="$t('Bring your lists with you')"
+      :hint="$t('Add what you have watched, your watchlist and your favourites from IMDb or Letterboxd. Both let you download them as a file, so there is nothing to connect and no password to give.')"
+      :keywords="$t('IMDb, Letterboxd, CSV, zip, import, watched films, ratings, move from another app, switch')"
+    >
+      <p class="text-body-medium opacity-70">
+        {{ $t('On IMDb, open your ratings or a list and choose Export. On Letterboxd, it is under Settings → Data → Export your data. Choose the zip it gives you as it is.') }}
+      </p>
+
+      <!-- No `accept` on Android, which has no name for a .csv and greys it out. -->
+      <input ref="listInput" type="file" :accept="onAndroid() ? undefined : '.csv,.zip'" class="hidden" @change="chosenList">
+
+      <template v-if="lists.busy">
+        <v-progress-linear :model-value="lists.done / lists.total * 100" :aria-label="$t('Add to my library')" color="primary" rounded height="6" />
+        <div class="flex items-center gap-4">
+          <span class="text-body-medium tabular-nums opacity-70">
+            {{ $t('Looking up {done} of {total}…', { done: lists.done, total: lists.total }) }}
+          </span>
+          <v-btn :prepend-icon="mdiStop" variant="text" @click="lists.stop()">
+            {{ $t('Stop') }}
+          </v-btn>
+        </div>
+      </template>
+
+      <template v-else-if="lists.file">
+        <div class="flex flex-wrap gap-x-6 gap-y-1 text-body-medium">
+          <template v-for="l in IMPORT_LISTS" :key="l.value">
+            <span v-if="lists.file.lists[l.value]">
+              {{ lists.file.guess ? $t('Titles in this file') : l.title() }}: <b class="tabular-nums">{{ lists.file.lists[l.value]!.length }}</b>
+            </span>
+          </template>
+        </div>
+        <!-- A CSV doesn't say which list it was. -->
+        <settings-segment v-if="lists.file.guess" v-model="lists.to" :options="IMPORT_LISTS" inline />
+        <div class="flex flex-wrap items-center gap-2">
+          <v-btn :prepend-icon="mdiPlaylistPlus" variant="tonal" color="primary" @click="lists.start()">
+            {{ $t('Add to my library') }}
+          </v-btn>
+          <v-btn variant="text" @click="lists.cancel()">
+            {{ $t('Cancel') }}
+          </v-btn>
+        </div>
+      </template>
+
+      <div v-else>
+        <v-btn :prepend-icon="mdiFolderOpenOutline" variant="tonal" @click="listInput?.click()">
+          {{ $t('Choose a file…') }}
+        </v-btn>
+      </div>
+
+      <v-alert v-if="lists.error" type="warning" variant="tonal" density="compact" :text="lists.error" />
+      <v-alert
+        v-if="lists.result"
+        type="success"
+        variant="tonal"
+        density="compact"
+        :text="$t('Added: {added}. Already here: {already}.', { added: lists.result.added, already: lists.result.already })"
+      />
+      <template v-if="lists.result?.missing.length">
+        <p class="text-body-medium opacity-70">
+          {{ $t('TMDB wasn\'t sure about these, so they are yours to look up:') }}
+        </p>
+        <!-- Its own scroll, because a long history leaves a long tail. -->
+        <ul class="max-h-60 flex flex-col list-none gap-1 overflow-y-auto pl-0 text-body-medium">
+          <li v-for="m in lists.result.missing" :key="`${m.imdb}${m.title}${m.year}`" class="flex gap-2">
+            <nuxt-link v-if="m.title" class="text-primary hover:underline focus-visible:underline" :to="{ path: localePath('/search'), query: { q: m.title } }">
+              {{ m.title }}
+            </nuxt-link>
+            <span v-else>{{ m.imdb }}</span>
+            <span class="opacity-60">{{ m.year }}</span>
+          </li>
+        </ul>
+      </template>
     </settings-section>
   </div>
 </template>

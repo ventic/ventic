@@ -182,6 +182,9 @@ pub fn player_start(
 		set("msg-level", "all=warn");
 		set("title", "Ventic");
 		set("audio-client-name", "Ventic");
+		// An output that won't open would otherwise end the film's sound for good —
+		// see the same argument in player.rs.
+		set("audio-fallback-to-null", "yes");
 		// The picture is behind the webview, so every key and every click lands
 		// in the page — mpv is never the one being typed at, and its own OSC
 		// would be drawn under the page's controls anyway.

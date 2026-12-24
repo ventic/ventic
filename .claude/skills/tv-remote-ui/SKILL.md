@@ -216,7 +216,9 @@ Run `bun run check:dpad` after touching the geometry.
    smaller than ~40px, and never signal state with colour alone at that
    distance.
 7. **Keep dialogs modal.** Vuetify overlays trap the d-pad automatically
-   (`.v-overlay--active`, tooltips excepted). A hand-rolled overlay has to
+   (`.v-overlay--active`, tooltips and snackbars excepted: neither holds anything
+   to land on). Say what went wrong in a `v-snackbar`, never in a tooltip, which
+   a television doesn't draw. A hand-rolled overlay has to
    either be one, or accept that the d-pad will walk out of it.
 
 ## Android TV specifics

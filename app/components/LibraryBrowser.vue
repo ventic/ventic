@@ -7,8 +7,8 @@ import { LIBRARY_LISTS } from '~/stores/ui'
 /**
  * Favourites, the Watchlist and History are the same page three times: a list
  * that is already entirely in localStorage, narrowed and reordered on the way to
- * the grid. Nothing pages in, so the layout's loading and error states never
- * fire here.
+ * the grid. Nothing pages in from anywhere, so the layout's loading and error
+ * states never fire here.
  *
  * `recent` names the list's own order, which is the default sort and differs per
  * page — added, or last played. `empty` is what the list says before it has
@@ -55,6 +55,14 @@ const shown = computed(() => arrange(props.items, {
   sort: sort.value,
   reverse: reverse.value,
 }))
+
+// Drawn a screenful or two ahead of the scrolling, like the browse pages: a list
+// brought in from another app is thousands long, and four thousand cards at once
+// held a phone still for seconds.
+const STEP = 120
+const count = ref(STEP)
+watch([query, kind, sort, reverse], () => (count.value = STEP))
+const drawn = computed(() => shown.value.slice(0, count.value))
 
 // What the filter button counts: with the sheet shut, a filter left on from a
 // moment ago is otherwise invisible. Only what is actually behind the button —
@@ -146,7 +154,7 @@ const active = computed(() =>
           item-title="title"
           item-value="value"
           :label="$t('Sort by')"
-          class="w-40 shrink-0"
+          class="w-52 shrink-0"
         />
 
         <v-btn
@@ -162,7 +170,15 @@ const active = computed(() =>
     </options-bar>
 
     <div class="min-h-0 flex-1">
-      <media-layout :items="shown" :pending="false" done>
+      <!-- A long way ahead: held down, a remote crosses twenty rows a second,
+           and a row that isn't drawn yet is one it stops at. -->
+      <media-layout
+        :items="drawn"
+        :pending="false"
+        :done="drawn.length === shown.length"
+        :ahead="3000"
+        @load="count += STEP"
+      >
         <!-- Two different nothings: a list with nothing in it yet, and a
              filter that has narrowed a full one down to none. -->
         <template #empty>

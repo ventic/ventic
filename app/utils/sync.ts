@@ -29,6 +29,7 @@ import type { Backup } from './backup'
 import type { Profile } from './profiles'
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
 import { readBackup } from './backup'
+import { hostOf, plainly } from './plainly'
 import { unscope } from './profiles'
 
 const PREFIX = 'ventic.'
@@ -335,7 +336,9 @@ function headers(config: SyncConfig): Record<string, string> {
  */
 function request(url: string, init: RequestInit) {
   const f = '__TAURI_INTERNALS__' in globalThis ? tauriFetch : globalThis.fetch
-  return f(url, { ...init, signal: AbortSignal.timeout(30_000) })
+  return f(url, { ...init, signal: AbortSignal.timeout(30_000) }).catch((e: unknown) => {
+    throw plainly(e, hostOf(url))
+  })
 }
 
 /** A sentence for the settings page, because "500" is not one. */

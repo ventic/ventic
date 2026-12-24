@@ -1,13 +1,15 @@
 import type { ExternalVuetifyOptions } from 'vuetify-nuxt-module'
 import { forVuetify as breakpoints } from './app/theme/breakpoints'
-import { themes } from './app/theme/themes'
+import { themes } from './app/theme/build'
+import { REGISTERED } from './app/theme/themes'
 
 export default {
   theme: {
-    // The settings page switches this at runtime and can lay a custom accent
-    // over whichever is current — see app/theme/palette.ts.
+    // The one in use is added, and made the default, as the app starts
+    // (plugins/theme.client.ts), and others as they are picked. Not all of them
+    // here: every theme Vuetify knows is CSS it writes at every launch.
     defaultTheme: 'dark',
-    themes,
+    themes: Object.fromEntries(REGISTERED.map(name => [name, themes[name]])),
   },
   display: {
     thresholds: breakpoints,

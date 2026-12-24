@@ -3,6 +3,7 @@ import { mdiCloudOffOutline } from '@mdi/js'
 
 // Read here: a template doesn't unwrap a ref it got from an auto-import.
 const offline = computed(() => !online.value)
+const filtered = computed(() => blocked.value)
 </script>
 
 <template>
@@ -17,6 +18,8 @@ const offline = computed(() => !online.value)
     density="compact"
     rounded="lg"
     :icon="mdiCloudOffOutline"
-    :text="$t('You\'re offline, so Ventic is showing what\'s on this device. Downloads play, with the subtitles they were downloaded with.')"
+    :text="filtered
+      ? $t('The Movie Database (TMDB) isn\'t answering, so Ventic is showing what\'s on this device. Some networks block it: another DNS server or a VPN usually gets through.')
+      : $t('You\'re offline, so Ventic is showing what\'s on this device. Downloads play, with the subtitles they were downloaded with.')"
   />
 </template>

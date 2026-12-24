@@ -113,7 +113,7 @@ watch(() => [route.query.find, route.query.label], async ([find, label]) => {
              it the button is drawn pressed on all of them. Not on a television,
              whose remote has Back: there it was the first stop of every
              section, a press to spend before reaching any setting. -->
-        <v-btn v-if="!tv" icon variant="text" color="on-surface" exact :to="localePath(mobile && section ? '/settings' : '/')">
+        <v-btn v-if="!tv" v-tooltip="$t('Back')" icon variant="text" color="on-surface" exact :to="localePath(mobile && section ? '/settings' : '/')">
           <v-icon :icon="mdiArrowLeft" />
         </v-btn>
         <h1 class="text-headline-medium font-bold">

@@ -105,8 +105,13 @@ export function useMediaFeed(request: MaybeRefOrGetter<FeedRequest | null>) {
     }
     catch (e) {
       misses = 0
-      if (mine === generation)
-        error.value = e instanceof Error ? e.message : String(e)
+      if (mine === generation) {
+        // Not the error's own words, which are the request: its address, its
+        // parameters and "<no response>".
+        const status = (e as { response?: { status?: number } }).response?.status
+        error.value = `${$t('Couldn\'t load this list from TMDB.')}${status ? ` (HTTP ${status})` : ''}`
+        console.error(e)
+      }
     }
     finally {
       if (mine === generation)
@@ -131,6 +136,10 @@ export function useMediaFeed(request: MaybeRefOrGetter<FeedRequest | null>) {
     reset()
     loadMore()
   }, { immediate: true })
+
+  // A list that failed for want of a network is asked for again when there is
+  // one — or Movies came back from being offline as an error and a button.
+  watch(online, up => up && error.value && loadMore())
 
   return { items, pending, error, done, loadMore, reset }
 }

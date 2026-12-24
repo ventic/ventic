@@ -30,7 +30,7 @@
 //! no server in the middle — the same reason there is no account (see the
 //! library store).
 
-use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
@@ -248,20 +248,82 @@ struct Receiving {
 	cannot: Vec<String>,
 }
 
-/// This device's address on the network it would reach the world over.
+/// This device's address on the network the other devices are on.
+///
+/// Which is the one it would reach the world over, except behind a VPN: there the
+/// way to the world is the tunnel, and casting looked for a television on the
+/// VPN's network, and put an address in the phone's QR code that no phone could
+/// open. A torrent client is the one app whose users have one up.
+pub(crate) fn local_ip() -> Option<IpAddr> {
+	home_ip(routed_ip(), &interfaces()).map(IpAddr::V4)
+}
+
+/// The address of the interface anything for the internet would leave by.
 ///
 /// A UDP `connect` sends no packet — it only asks the routing table which
 /// interface one *would* leave by, which is the question neither the hostname
-/// nor the interface list answers on a machine with a VPN, a docker bridge and
-/// two NICs. The address is TEST-NET-1 and is meant to be unroutable; nothing
-/// is ever sent to it.
-///
-/// ponytail: needs a default route, so a LAN with no gateway answers None. The
-/// address field on the cast dialog is the fallback, and has to exist anyway.
-fn local_ip() -> Option<IpAddr> {
+/// nor the interface list answers on a machine with a docker bridge and two
+/// NICs. The address is TEST-NET-1 and is meant to be unroutable; nothing is ever
+/// sent to it.
+fn routed_ip() -> Option<Ipv4Addr> {
 	let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
 	socket.connect("192.0.2.1:9").ok()?;
-	socket.local_addr().ok().map(|addr| addr.ip())
+	match socket.local_addr().ok()?.ip() {
+		IpAddr::V4(ip) => Some(ip),
+		IpAddr::V6(_) => None
+	}
+}
+
+/// An IPv4 address, the interface it is on and how many of its bits are the
+/// network's.
+struct Interface {
+	name: String,
+	ip: Ipv4Addr,
+	prefix: u32
+}
+
+fn interfaces() -> Vec<Interface> {
+	use network_interface::{Addr, NetworkInterface, NetworkInterfaceConfig};
+
+	let mut found = Vec::new();
+	for interface in NetworkInterface::show().unwrap_or_default() {
+		for addr in &interface.addr {
+			if let Addr::V4(v4) = addr {
+				found.push(Interface {
+					name: interface.name.to_lowercase(),
+					ip: v4.ip,
+					prefix: v4.netmask.map_or(32, |mask| u32::from(mask).count_ones())
+				});
+			}
+		}
+	}
+	found
+}
+
+/// Names a VPN goes by, on the four systems. An address that is the whole of its
+/// network says it as well, whatever the interface is called.
+const TUNNELS: [&str; 11] =
+	["tun", "tap", "wg", "ppp", "ipsec", "vpn", "wireguard", "nordlynx", "proton", "tailscale", "warp"];
+
+/// And the ones that are networks with nobody but this machine on them, or a
+/// phone's own way to its mast.
+const VIRTUAL: [&str; 14] = [
+	"docker", "br-", "bridge", "veth", "virbr", "vmnet", "vmware", "vboxnet", "virtualbox", "lxc", "podman", "rmnet",
+	"ccmni", "awdl"
+];
+
+/// `routed` unless it is a tunnel's and there is a home network beside it.
+fn home_ip(routed: Option<Ipv4Addr>, interfaces: &[Interface]) -> Option<Ipv4Addr> {
+	let tunnel = |i: &Interface| i.prefix > 30 || TUNNELS.iter().any(|name| i.name.contains(name));
+	let direct = |ip: Ipv4Addr| !interfaces.iter().any(|i| i.ip == ip && tunnel(i));
+	if routed.is_some_and(direct) {
+		return routed;
+	}
+	interfaces
+		.iter()
+		.find(|i| i.ip.is_private() && !tunnel(i) && !VIRTUAL.iter().any(|name| i.name.starts_with(name)))
+		.map(|i| i.ip)
+		.or(routed)
 }
 
 /// This device's LAN address, for the receiving screen to show and the sending
@@ -311,6 +373,8 @@ pub async fn cast_share(app: AppHandle, enable: bool, file: Option<String>, code
 		*guard = code.unwrap_or_default();
 	}
 	if !enable {
+		crate::dlna::forget();
+		crate::awake::serving(false);
 		stop_server(&MIRROR).await;
 		return Ok(None);
 	}
@@ -343,7 +407,9 @@ pub async fn cast_share(app: AppHandle, enable: bool, file: Option<String>, code
 			Router::new()
 				.route("/file/{name}", get(shared_file))
 				.route("/progress", post(progress))
-				.route("/next", post(next)),
+				.route("/next", post(next))
+				// And what a television with no Ventic on it reads instead.
+				.merge(crate::dlna::routes()),
 		));
 
 		tokio::select! {
@@ -363,6 +429,7 @@ pub async fn cast_share(app: AppHandle, enable: bool, file: Option<String>, code
 	if let Ok(mut guard) = MIRROR.lock() {
 		*guard = Some(Shutdown { stop: tx, done: done_rx });
 	}
+	crate::awake::serving(true);
 	Ok(Some(format!("http://{ip}:{MIRROR_PORT}")))
 }
 
@@ -370,7 +437,7 @@ pub async fn cast_share(app: AppHandle, enable: bool, file: Option<String>, code
 /// player seeks by. The request names no path — `{name}` is only there for the
 /// other device's player to read an extension off — so what the network can
 /// reach is the one file `cast_share` was handed, and only while it is cast.
-async fn shared_file(request: Request) -> Response {
+pub(crate) async fn shared_file(request: Request) -> Response {
 	let Some(path) = SHARED_FILE.lock().ok().and_then(|guard| guard.clone()) else {
 		return StatusCode::NOT_FOUND.into_response();
 	};
@@ -537,6 +604,10 @@ async fn play(State(state): State<Receiving>, Json(mut command): Json<Play>) -> 
 		return StatusCode::BAD_GATEWAY;
 	}
 
+	// A device that takes casts is often one nobody is sitting at, with Ventic in
+	// the tray — and a film sent to it has to be seen, not only heard.
+	#[cfg(desktop)]
+	crate::show_window(&state.app);
 	match state.app.emit("cast://play", command) {
 		Ok(()) => StatusCode::OK,
 		Err(e) => {
@@ -723,6 +794,36 @@ mod tests {
 		// Nothing to open a socket to: probing is skipped, not failed.
 		assert_eq!(authority("/home/tilko/film.mkv"), None);
 		assert_eq!(authority("http:///x"), None);
+	}
+
+	/// Which address the other devices know this one by. The interfaces are what
+	/// each system has with a VPN up and Docker installed, in the order they come.
+	#[test]
+	fn home_address() {
+		use std::net::Ipv4Addr;
+
+		use super::{home_ip, Interface};
+
+		let list = |all: &[(&str, [u8; 4], u32)]| -> Vec<Interface> {
+			all.iter().map(|(name, ip, prefix)| Interface { name: name.to_lowercase(), ip: Ipv4Addr::from(*ip), prefix: *prefix }).collect()
+		};
+		let home = |routed: Option<[u8; 4]>, all: &[(&str, [u8; 4], u32)]| home_ip(routed.map(Ipv4Addr::from), &list(all)).map(|ip| ip.octets());
+
+		// No VPN: the routing table is right, whatever else is on the list.
+		let linux = [("docker0", [172, 17, 0, 1], 16), ("wlan0", [192, 168, 1, 5], 24), ("enp3s0", [192, 168, 1, 6], 24)];
+		assert_eq!(home(Some([192, 168, 1, 6]), &linux), Some([192, 168, 1, 6]));
+
+		let vpn = [&[("lo", [127, 0, 0, 1], 8), ("wg0", [10, 2, 0, 2], 32)][..], &linux[..]].concat();
+		assert_eq!(home(Some([10, 2, 0, 2]), &vpn), Some([192, 168, 1, 5]));
+		// OpenVPN's has a network of its own, and only the name to tell it by.
+		assert_eq!(home(Some([10, 8, 0, 6]), &[("tun0", [10, 8, 0, 6], 24), ("eth0", [10, 0, 0, 4], 24)]), Some([10, 0, 0, 4]));
+		assert_eq!(home(Some([10, 2, 0, 2]), &[("ProtonVPN", [10, 2, 0, 2], 32), ("vEthernet (WSL)", [172, 20, 0, 1], 20), ("Wi-Fi", [192, 168, 0, 9], 24)]), Some([192, 168, 0, 9]));
+
+		// A tunnel and nothing else: a phone out of the house. Better than nothing.
+		assert_eq!(home(Some([10, 2, 0, 2]), &[("tun0", [10, 2, 0, 2], 32), ("rmnet_data0", [10, 44, 1, 2], 29)]), Some([10, 2, 0, 2]));
+		// And a network with no way out of it, where there is no route to ask about.
+		assert_eq!(home(None, &linux), Some([192, 168, 1, 5]));
+		assert_eq!(home(None, &[]), None);
 	}
 
 	/// The hint is pasted into a terminal, so it has to be a command. Loose on

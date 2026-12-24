@@ -48,7 +48,7 @@ const hover = ref(false)
           {{ media.rating.toFixed(1) }}
         </span>
       </div>
-      <div class="line-clamp-2 pt-0.5 text-body-small opacity-65">
+      <div dir="auto" class="line-clamp-2 pt-0.5 text-body-small opacity-65">
         {{ media.overview || $t('No overview.') }}
       </div>
     </div>
@@ -61,16 +61,16 @@ const hover = ref(false)
          third of the row taken from the title. -->
     <div class="hidden w-36 shrink-0 justify-end md:flex">
       <template v-if="hover">
-        <v-btn icon size="small" variant="text" color="on-surface" tabindex="-1" @click.stop.prevent="library.toggleFavourite(media)">
+        <v-btn v-tooltip="library.isFavourite(media) ? $t('Remove from favourites') : $t('Favourite')" icon size="small" variant="text" color="on-surface" tabindex="-1" @click.stop.prevent="library.toggleFavourite(media)">
           <v-icon :icon="library.isFavourite(media) ? mdiHeart : mdiHeartOutline" size="18" :color="library.isFavourite(media) ? 'primary' : undefined" />
         </v-btn>
-        <v-btn icon size="small" variant="text" color="on-surface" tabindex="-1" @click.stop.prevent="library.toggleWatchlist(media)">
+        <v-btn v-tooltip="library.inWatchlist(media) ? $t('Remove from watchlist') : $t('Add to watchlist')" icon size="small" variant="text" color="on-surface" tabindex="-1" @click.stop.prevent="library.toggleWatchlist(media)">
           <v-icon :icon="library.inWatchlist(media) ? mdiBookmark : mdiBookmarkOutline" size="18" :color="library.inWatchlist(media) ? 'primary' : undefined" />
         </v-btn>
-        <v-btn icon size="small" variant="text" color="on-surface" tabindex="-1" @click.stop.prevent="library.toggleWatched(media)">
+        <v-btn v-tooltip="watched ? $t('Mark unwatched') : $t('Mark watched')" icon size="small" variant="text" color="on-surface" tabindex="-1" @click.stop.prevent="library.toggleWatched(media)">
           <v-icon :icon="watched ? mdiEye : mdiEyeOutline" size="18" :color="watched ? 'primary' : undefined" />
         </v-btn>
-        <v-btn icon size="small" variant="text" color="on-surface" tabindex="-1" @click.stop.prevent="ui.menuFor = media">
+        <v-btn v-tooltip="$t('More')" icon size="small" variant="text" color="on-surface" tabindex="-1" @click.stop.prevent="ui.menuFor = media">
           <v-icon :icon="mdiDotsVertical" size="18" />
         </v-btn>
       </template>

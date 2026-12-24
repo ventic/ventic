@@ -53,16 +53,6 @@ function setEnabled(value: string, on: boolean | null) {
   settings.disabledSources = on ? rest : [...rest, value]
 }
 
-/** The host is what tells sources apart at a glance; a configured addon's path is a blob. */
-function hostOf(value: string) {
-  try {
-    return new URL(value).host
-  }
-  catch {
-    return value
-  }
-}
-
 /**
  * Editing changes a source in place rather than removing and re-adding it,
  * because the list is an order — earlier sources win a duplicate — and a
@@ -251,13 +241,11 @@ async function toggleStremio(on: unknown) {
                 class="mr-2"
                 @update:model-value="setEnabled(value, $event)"
               />
-              <v-btn icon size="small" variant="text" color="on-surface" @click="edit(value)">
+              <v-btn v-tooltip="$t('Edit this source')" icon size="small" variant="text" color="on-surface" @click="edit(value)">
                 <v-icon :icon="mdiPencilOutline" size="20" />
-                <v-tooltip activator="parent" :text="$t('Edit this source')" />
               </v-btn>
-              <v-btn icon size="small" variant="text" color="on-surface" @click="remove(value)">
+              <v-btn v-tooltip="$t('Remove this source')" icon size="small" variant="text" color="on-surface" @click="remove(value)">
                 <v-icon :icon="mdiDeleteOutline" size="20" />
-                <v-tooltip activator="parent" :text="$t('Remove this source')" />
               </v-btn>
             </div>
           </template>
@@ -372,9 +360,8 @@ async function toggleStremio(on: unknown) {
           :subtitle="isXtream(value) ? $t('Xtream login') : undefined"
         >
           <template #append>
-            <v-btn icon size="small" variant="text" color="on-surface" @click="removePlaylist(value)">
+            <v-btn v-tooltip="$t('Remove this playlist')" icon size="small" variant="text" color="on-surface" @click="removePlaylist(value)">
               <v-icon :icon="mdiDeleteOutline" size="20" />
-              <v-tooltip activator="parent" :text="$t('Remove this playlist')" />
             </v-btn>
           </template>
         </v-list-item>

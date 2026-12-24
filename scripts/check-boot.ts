@@ -507,6 +507,19 @@ function wordmark(hint: any) {
     'the tray offers a way back to a hidden window',
   )
   assert.match(lib, /fn show_window/, 'which is the same one a second launch takes')
+  // A film with no window left played on as a sound from nowhere, and one cast
+  // to a hidden Ventic was only ever heard.
+  assert.match(app, /ui\.inTray = true\s*await win\.hide\(\)/, 'the player hears of the tray before the window goes')
+  assert.match(
+    readFileSync(new URL('../app/components/MpvPlayer.vue', import.meta.url), 'utf8'),
+    /uiStore\.inTray && started\.value/,
+    'and stops for it',
+  )
+  assert.match(
+    readFileSync(new URL('../src-tauri/src/cast.rs', import.meta.url), 'utf8'),
+    /show_window\(&state\.app\);\s*match state\.app\.emit\("cast:\/\/play"/,
+    'a cast brings the window back',
+  )
 }
 
 // The title bar is the ground's last layer, and the one above the page: Windows

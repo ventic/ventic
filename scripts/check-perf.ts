@@ -20,6 +20,7 @@
 import assert from 'node:assert'
 import { readFileSync } from 'node:fs'
 import process from 'node:process'
+import { Glob } from 'bun'
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
@@ -32,6 +33,7 @@ const app = read('app/app.vue')
 const row = read('app/components/ScrollRow.vue')
 const cast = read('app/components/CastRow.vue')
 const person = read('app/pages/person/[id].vue')
+const library = read('app/components/LibraryBrowser.vue')
 
 // --- Always on, no setting: these cost nothing to look at ---
 
@@ -66,12 +68,30 @@ assert.match(
   'the hover zoom belongs on the same element as the skip, never inside it',
 )
 
+// A picture that won't load is the placeholder, not the browser's broken-image
+// icon with the title over the rating — and it is asked for again when the
+// network is back, or a library opened on a plane stays grey until a restart.
+const picture = await Bun.file('app/components/MediaPoster.vue').text()
+assert.match(picture, /@error="fail"/, 'a failed picture is noticed')
+assert.match(picture, /failed\.value\.at === returns\.value/, 'and gets another try once the network has come back')
+
 // A cast row is twenty faces the page below the fold, and a person's page is a
 // whole filmography — the same two answers as the card grid, for the same
 // reason. The credits are *paged* as well as skipped: content-visibility saves
 // the paint of a card, not the cost of mounting three hundred of them.
 const face = cast.match(/<media-poster[\s\S]*?\/>/)?.[0] ?? ''
 assert.match(face, /\[content-visibility:auto\]/, 'a cast face skips paint off screen, like a card')
+
+// A library is all here at once, and one brought in from another app is thousands
+// of titles: 4,000 cards were 56,000 elements, 2.5 s before History drew at a
+// quarter of a laptop's speed and 7 rows a second under a held Down. Drawn as it
+// is scrolled it is 0.2 s and 15 rows.
+assert.match(library, /shown\.value\.slice\(0, count\.value\)/, 'Favourites, Watchlist and History are drawn as they are scrolled')
+assert.match(library, /:items="drawn"/)
+// The same library is one string in localStorage, written whole every time: 25 ms
+// on a laptop for four thousand films, and it was every two seconds of a film.
+assert.match(read('app/components/MpvPlayer.vue'), /tick % 50 === 0\)\s+saveProgress\(\)/, 'the place in a film is not written down more than every ten seconds')
+assert.match(read('app/stores/library.ts'), /'ventic\.progress'\), \{\}, plain\)/, 'and not through Vue\'s proxies')
 assert.match(face, /group-hover:scale/, 'and the zoom is on that same element — see above')
 assert.match(cast, /containIntrinsicSize/, 'a skipped face still needs a size reserved')
 assert.match(
@@ -174,6 +194,12 @@ assert.doesNotMatch(layers, /\.tile-frame\s*\{[^}]*transition/, 'and snaps: a tr
 const player = read('app/components/MpvPlayer.vue')
 assert.doesNotMatch(player, /:key="menu \+ subTab"/, 'the subtitle tabs must not be rebuilt on every switch')
 assert.match(player, /v-show="pane === 'language'"/, 'a built tab is hidden, not unmounted')
+// A page that asks for the next frame is given one whether or not anything in it
+// changed, and in a WebView that is the app's window drawn over the film again.
+// The player asked sixty times a second for as long as one was on; Android's
+// clock is a timer, and the loop is only for a window that has to be chased.
+assert.match(player, /if \(exo\)\s+startClock\(\)\s+else\s+rafId = requestAnimationFrame\(frame\)/, 'nothing asks for frames while a film plays on Android')
+assert.match(player, /Math\.floor\(position\.value \* steps\) \/ steps/, 'and the bar moves when it has somewhere to go, not at the frame rate')
 assert.match(player, /watch\(subTab, tab => built\.has\(tab\) && tab !== 'language' \? showPane\(\) : requestAnimationFrame\(\(\) => setTimeout\(showPane\)\)\)/, 'a new tab\'s rows follow it a painted frame later, a built one\'s at once')
 
 // A show's page opened as one ~400ms frame on the set: the episode grid and the
@@ -224,6 +250,12 @@ assert.match(nuxtConfig, /ignoreDirectives: \['Tooltip'\]/, 'templates must reso
 assert.match(tooltip, /directive\('tooltip'/, 'the plugin registers v-tooltip')
 assert.match(tooltip, /if \(tv\)\s+return/, 'a television never mounts one')
 assert.match(tooltip, /pointerType !== 'mouse'/, 'nor does a finger')
+// It is also the name of a button that is only an icon, which is "button" to a
+// screen reader otherwise: 119 of them were. A `<v-tooltip>` child names nothing,
+// and mounts for every button there is.
+assert.match(tooltip, /name\(el, binding\)\s+if \(tv\)/, 'a television has no tooltips, but its buttons have names')
+for (const file of new Glob('app/**/*.vue').scanSync(new URL('..', import.meta.url).pathname))
+  assert.doesNotMatch(read(file).replace(/<!--[\s\S]*?-->/g, ''), /<v-tooltip/, `${file}: write v-tooltip on the element itself`)
 
 // --- Wiring: a setting nothing reads is a setting that does nothing ---
 

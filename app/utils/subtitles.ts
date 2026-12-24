@@ -42,9 +42,11 @@ import { getVersion } from '@tauri-apps/api/app'
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
 import { reactive } from 'vue'
 import { mirrored } from './cast'
+import { hostOf, plainly } from './plainly'
 import { shelve, shelved } from './shelf'
 import { imdbIdByTitle, runtimeText } from './tmdb'
 import { configuredSources, parseRelease } from './torrents'
+import { unzipEntry, zipEntries } from './zip'
 
 const ADDON = 'https://opensubtitles-v3.strem.io'
 const SUBDL = 'https://api.subdl.com/api/v1'
@@ -92,6 +94,8 @@ export interface Subtitle {
   captions?: boolean
   /** The episode to take out of an archive that holds a whole season. */
   episode?: number
+  /** The user's own, picked off this device for the film that is on. */
+  own?: boolean
 }
 
 /** The codes Intl doesn't know, because OpenSubtitles invented them. */
@@ -408,7 +412,7 @@ function toSubtitle(raw: Record<string, unknown>): Subtitle | null {
 async function subtitlesFrom(base: string, path: string): Promise<Subtitle[]> {
   const res = await fetch(base + path, { signal: AbortSignal.timeout(20000) })
   if (!res.ok)
-    throw new Error(`${base} answered HTTP ${res.status}`)
+    throw new Error($t('{playlist} answered HTTP {status}', { playlist: hostOf(base), status: res.status }))
 
   const data = await res.json() as { subtitles?: Record<string, unknown>[] }
   return (data.subtitles ?? []).flatMap(s => toSubtitle(s) ?? [])
@@ -935,15 +939,16 @@ export async function findSubtitles(imdbId: string, season = 0, episode = 0, fil
   const path = `/subtitles/${series ? 'series' : 'movie'}/${id}${extra}.json`
 
   const bases = imdbId ? [ADDON, ...configuredSources().filter(b => b !== ADDON)] : []
-  const asks = bases.map(b => subtitlesFrom(b, path))
+  // Each with the name it is called by when nobody answers.
+  const asks = bases.map((b): [string, Promise<Subtitle[]>] => [hostOf(b), subtitlesFrom(b, path)])
   if (by.opensubtitles)
-    asks.push(searchOpenSubtitles(by, imdbId, series ? season : 0, series ? episode : 0))
+    asks.push(['OpenSubtitles', searchOpenSubtitles(by, imdbId, series ? season : 0, series ? episode : 0)])
   if (by.subsource)
-    asks.push(searchSubSource(by, imdbId, series ? season : 0, series ? episode : 0))
+    asks.push(['SubSource', searchSubSource(by, imdbId, series ? season : 0, series ? episode : 0)])
   if (by.subdl)
-    asks.push(searchSubdl(by, imdbId, series ? season : 0, series ? episode : 0))
-  const results = await Promise.allSettled(asks)
-  const failed = results.flatMap(r => r.status === 'rejected' ? [String(r.reason)] : [])
+    asks.push(['SubDL', searchSubdl(by, imdbId, series ? season : 0, series ? episode : 0)])
+  const results = await Promise.allSettled(asks.map(([, files]) => files))
+  const failed = results.flatMap((r, i) => r.status === 'rejected' ? [plainly(r.reason, asks[i]![0]).message] : [])
   if (results.length && failed.length === results.length)
     throw new Error($t('Subtitle search failed: {reason}', { reason: failed[0]! }))
 
@@ -1003,11 +1008,13 @@ function stripMarkup(line: string) {
  * SubRip and WebVTT both hang everything off the `-->` line, and that's all this
  * needs, so one parser covers the pair.
  *
- * ASS/SSA files (a minority on OpenSubtitles) parse to zero cues and
- * are reported as unreadable rather than mis-parsed — mpv still plays them, they
- * just can't be labelled or auto-synced.
+ * ASS/SSA, a minority on OpenSubtitles and most of what anime comes with, has a
+ * layout of its own: see `parseAss`.
  */
 export function parseCues(text: string): Cue[] {
+  const events = text.search(/^\s*\[Events\]/im)
+  if (events >= 0)
+    return parseAss(text.slice(events))
   const out: Cue[] = []
   const lines = text.split(/\r?\n/)
   for (let i = 0; i < lines.length; i++) {
@@ -1029,6 +1036,48 @@ export function parseCues(text: string): Cue[] {
     out.push({ start, end, text: body.join('\n') })
   }
   return out
+}
+
+/**
+ * The words of an ASS file, from its `[Events]` on: one `Dialogue:` a cue, its
+ * fields in the order the `Format:` line gives, the text last since it may hold
+ * commas. mpv is handed the file and draws the styling; everywhere else these
+ * are the lines the page draws, and everywhere they are what a file is told
+ * apart and synced by.
+ *
+ * Signs are often drawn as several copies of one line, a layer each, and a
+ * drawing (`\p1`) is coordinates rather than words.
+ */
+function parseAss(events: string): Cue[] {
+  let fields = ['layer', 'start', 'end', 'style', 'name', 'marginl', 'marginr', 'marginv', 'effect', 'text']
+  const out = new Map<string, Cue>()
+  for (const line of events.split(/\r?\n/)) {
+    const [, kind, rest = ''] = line.match(/^\s*(Format|Dialogue):(.*)$/i) ?? []
+    if (!kind)
+      continue
+    if (kind.toLowerCase() === 'format') {
+      fields = rest.toLowerCase().split(',').map(f => f.trim())
+      continue
+    }
+    const parts = rest.split(',')
+    const at = (field: string) => parts[fields.indexOf(field)]?.trim() ?? ''
+    const start = toSeconds(at('start'))
+    const end = toSeconds(at('end'))
+    const raw = parts.slice(fields.length - 1).join(',')
+    if (!Number.isFinite(start) || !Number.isFinite(end) || /\{[^}]*\\p[1-9]/.test(raw))
+      continue
+    const text = raw
+      .replace(/\{[^}]*\}/g, '')
+      .replace(/\\h/g, ' ')
+      .split(/\\N/i)
+      .map(l => l.trim())
+      .filter(Boolean)
+      .join('\n')
+    if (text)
+      out.set(`${start} ${end} ${text}`, { start, end, text })
+  }
+  // The file is in the order it was typeset, not the order it is shown.
+  return [...out.values()].sort((a, b) => a.start - b.start)
 }
 
 /** "(electricity buzzing)", "- [door creaks]", "MAN:" — described sound, not dialogue. */
@@ -1137,6 +1186,8 @@ export interface KeptSubtitle {
   lang: string
   name?: string
   text: string
+  /** A file of the user's own, which goes on ahead of the film's own tracks too. */
+  own?: boolean
 }
 
 export function keptSubtitle(key: string) {
@@ -1145,7 +1196,14 @@ export function keptSubtitle(key: string) {
 
 export function keepSubtitle(key: string, f: SubtitleFile) {
   if (key && f.text && f.cues.length)
-    return shelve('chosen', key, { lang: f.lang, name: f.name, text: f.text } satisfies KeptSubtitle)
+    return shelve('chosen', key, { lang: f.lang, name: f.name, text: f.text, own: f.own } satisfies KeptSubtitle)
+}
+
+/** One of the film's own tracks was chosen over it, so that is what comes back next time. */
+export async function disownSubtitle(key: string) {
+  const kept = key ? await keptSubtitle(key) : undefined
+  if (kept?.own)
+    return shelve('chosen', key, { ...kept, own: false } satisfies KeptSubtitle)
 }
 
 const SUBTITLE_FILE = /\.(?:srt|vtt|ass|ssa|sub)$/i
@@ -1153,45 +1211,16 @@ const SUBTITLE_FILE = /\.(?:srt|vtt|ass|ssa|sub)$/i
 /**
  * The subtitle inside a ZIP, inflated — null when there isn't one to be sure of.
  *
- * Read through the central directory, because a zip written as a stream leaves
- * the sizes out of the header in front of each file. An archive of a whole
- * season gives up only the file that names `episode`: any other one would fit
- * the runtime as well as the right one does, so it would be offered as a match.
+ * An archive of a whole season gives up only the file that names `episode`: any
+ * other one would fit the runtime as well as the right one does, so it would be
+ * offered as a match.
  */
 async function unzip(zip: Uint8Array, episode = 0): Promise<Uint8Array | null> {
-  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength)
-  // The directory's own record closes the file, behind a comment of up to 64 KiB.
-  let end = zip.length - 22
-  while (end >= 0 && view.getUint32(end, true) !== 0x06054B50)
-    end--
-  if (end < 0)
-    return null
-
-  const entries: { name: string, method: number, size: number, at: number }[] = []
-  for (let i = 0, p = view.getUint32(end + 16, true); i < view.getUint16(end + 10, true); i++) {
-    const length = view.getUint16(p + 28, true)
-    const name = new TextDecoder().decode(zip.subarray(p + 46, p + 46 + length))
-    // macOS packs a `._name.srt` of binary metadata beside every file it zips.
-    if (SUBTITLE_FILE.test(name) && !/(?:^|\/)(?:__MACOSX\/|\._)/.test(name))
-      entries.push({ name, method: view.getUint16(p + 10, true), size: view.getUint32(p + 20, true), at: view.getUint32(p + 42, true) })
-    p += 46 + length + view.getUint16(p + 30, true) + view.getUint16(p + 32, true)
-  }
+  const entries = (zipEntries(zip) ?? []).filter(f => SUBTITLE_FILE.test(f.name))
   // A lone file that names another episode isn't ours either: a release name
   // that read as a season pack was sometimes one episode's archive.
   const e = episode ? entries.find(f => parseRelease(f.name).episode === episode) ?? (entries.length === 1 && !parseRelease(entries[0]!.name).episode ? entries[0] : undefined) : entries[0]
-  if (!e)
-    return null
-
-  // The header in front of the data repeats the name and has an extra field of
-  // its own, which need not be the directory's length.
-  const start = e.at + 30 + view.getUint16(e.at + 26, true) + view.getUint16(e.at + 28, true)
-  const data = zip.slice(start, start + e.size)
-  if (e.method === 0)
-    return data
-  if (e.method !== 8)
-    return null
-  const inflated = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
-  return new Uint8Array(await new Response(inflated).arrayBuffer())
+  return e ? unzipEntry(zip, e) : null
 }
 
 /**
@@ -1380,7 +1409,7 @@ export function fileNote(f: SubtitleFile) {
     // Already said by the label when there is no name to show instead.
     f.name && f.captions ? $t('SDH') : '',
     runtimeText(Math.round(subRuntime(f) / 60)),
-    $t('{count} lines', { count: f.cues.length }),
+    $t('{count} line | {count} lines', { count: f.cues.length }),
   ].filter(Boolean).join(' · ')
 }
 

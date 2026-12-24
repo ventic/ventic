@@ -97,7 +97,7 @@ function markEarlier() {
         <span class="min-w-0 flex-1 truncate text-body-small opacity-55">
           {{ seen(season)
             ? $t('{seen}/{total} watched', { seen: seen(season), total: season.episodes })
-            : $t('{count} episodes', { count: season.episodes }) }}
+            : $t('{count} episode | {count} episodes', { count: season.episodes }) }}
         </span>
         <button
           v-tooltip="done(season) ? $t('Mark season unwatched') : $t('Mark season watched')"

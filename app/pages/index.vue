@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue'
 import type { TmdbPage } from '~/utils/tmdb'
-import { mdiBookmark, mdiBookmarkOutline, mdiHeart, mdiHeartOutline, mdiHomeOutline, mdiInformationOutline, mdiPlay, mdiStar } from '@mdi/js'
+import { mdiBookmark, mdiBookmarkOutline, mdiDownloadOffOutline, mdiHeart, mdiHeartOutline, mdiHomeOutline, mdiInformationOutline, mdiPlay, mdiStar } from '@mdi/js'
 
 const ui = useUiStore()
 const library = useLibraryStore()
@@ -16,9 +16,15 @@ const { data: trending } = useAsyncData(
   async () => {
     if (!ui.homeSuggestions)
       return []
+    // The cards at the top are the only ones on Home that show their description.
+    const lacks = (page: TmdbPage) => page.results.slice(0, 10).some(item => !item.overview)
+    const fill = (page: TmdbPage, english: TmdbPage) => {
+      const by = new Map(english.results.map(item => [item.id, item.overview]))
+      return { ...page, results: page.results.map(item => ({ ...item, overview: item.overview || by.get(item.id) })) }
+    }
     const page = await (profiles.current.kids
-      ? tmdb<TmdbPage>('/discover/movie', { sort_by: 'popularity.desc', ...profiles.discover('movie') })
-      : tmdb<TmdbPage>('/trending/all/day'))
+      ? withEnglish<TmdbPage>('/discover/movie', { sort_by: 'popularity.desc', ...profiles.discover('movie') }, lacks, fill)
+      : withEnglish<TmdbPage>('/trending/all/day', undefined, lacks, fill))
     const results = ui.hideUnreleased ? await outAtHome(page.results, 'movie') : page.results
     return results.flatMap(item => toMedia(item, 'movie') ?? [])
   },
@@ -53,6 +59,8 @@ const { data: logos } = useAsyncData('home-logos', async () => {
   return Object.fromEntries(entries)
 }, { lazy: true, watch: [spotlight] })
 const logo = computed(() => featured.value && logos.value?.[`${featured.value.type}${featured.value.id}`])
+/** A wordmark that would not load, whose place the title in plain type takes. */
+const lostLogo = ref('')
 
 // ponytail: no auto-advance. It moves the thing under a remote's focus ring,
 // and it is a `useIntervalFn` plus a pause-on-focus rule away if it's missed.
@@ -131,8 +139,10 @@ const ahead = computed(() => ({
          that one is off entirely in two of the three backdrop modes, and a hero
          with nothing behind it is worse than no hero. -->
     <!-- data-dpad-zone: up out of the rows comes back to the button it left,
-         not to whichever one sits above the poster it came from. -->
-    <section v-if="suggest" v-touch="{ left: () => step(1), right: () => step(-1) }" data-dpad-zone class="relative mx-4 mt-2 h-[42vh] min-h-64 overflow-hidden rounded-2xl bg-black/75 md:mx-6 md:h-[56vh]">
+         not to whichever one sits above the poster it came from.
+         min-h: what the copy takes with the pills on a line of their own, or
+         a 360x640 phone loses the rating off the top. -->
+    <section v-if="suggest" v-touch="{ left: () => step(1), right: () => step(-1) }" data-dpad-zone class="relative mx-4 mt-2 h-[42vh] min-h-74 overflow-hidden rounded-2xl bg-black/75 md:mx-6 md:h-[56vh]">
       <transition
         enter-active-class="transition-opacity duration-500"
         leave-active-class="transition-opacity duration-500"
@@ -178,16 +188,17 @@ const ahead = computed(() => ({
              is shrink-0, because line-clamp's overflow:hidden otherwise made
              it the only thing in this column that could. -->
         <img
-          v-if="logo"
+          v-if="logo && logo !== lostLogo"
           :src="logo"
           :alt="featured.title"
           class="mb-1 max-h-20 min-h-0 max-w-[min(28rem,80%)] self-start object-contain drop-shadow-[0_2px_24px_rgba(0,0,0,0.6)] md:max-h-[18vh] xl:max-w-[36rem]"
+          @error="lostLogo = logo"
         >
         <h1 v-else class="max-w-3xl text-headline-medium font-bold drop-shadow-[0_2px_24px_rgba(0,0,0,0.6)] md:text-display-small xl:text-display-medium">
           {{ featured.title }}
         </h1>
 
-        <p class="line-clamp-2 max-w-2xl shrink-0 text-body-medium opacity-85 lg:line-clamp-4">
+        <p dir="auto" class="line-clamp-2 max-w-2xl shrink-0 text-body-medium opacity-85 lg:line-clamp-4">
           {{ featured.overview }}
         </p>
 
@@ -196,7 +207,7 @@ const ahead = computed(() => ({
              which is wider than a phone — so below sm they take the normal
              size, and the two icons are one element so a wrap can never leave
              a lone heart on a line of its own. -->
-        <div class="flex flex-wrap items-end gap-x-2 gap-y-3 pt-1">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-3 pt-1">
           <v-btn ref="play" :prepend-icon="mdiPlay" :size="smAndDown ? 'default' : 'large'" :to="library.resumeLink(featured)">
             {{ $t('Play') }}
           </v-btn>
@@ -204,13 +215,11 @@ const ahead = computed(() => ({
             {{ $t('Details') }}
           </v-btn>
           <div class="flex items-center">
-            <v-btn icon variant="text" color="white" :size="smAndDown ? 'default' : 'large'" @click="library.toggleWatchlist(featured)">
+            <v-btn v-tooltip="library.inWatchlist(featured) ? $t('Remove from watchlist') : $t('Add to watchlist')" icon variant="text" color="white" :size="smAndDown ? 'default' : 'large'" @click="library.toggleWatchlist(featured)">
               <v-icon :icon="library.inWatchlist(featured) ? mdiBookmark : mdiBookmarkOutline" :color="library.inWatchlist(featured) ? 'primary' : undefined" />
-              <v-tooltip activator="parent" :text="library.inWatchlist(featured) ? $t('Remove from watchlist') : $t('Add to watchlist')" />
             </v-btn>
-            <v-btn icon variant="text" color="white" :size="smAndDown ? 'default' : 'large'" @click="library.toggleFavourite(featured)">
+            <v-btn v-tooltip="library.isFavourite(featured) ? $t('Remove from favourites') : $t('Favourite')" icon variant="text" color="white" :size="smAndDown ? 'default' : 'large'" @click="library.toggleFavourite(featured)">
               <v-icon :icon="library.isFavourite(featured) ? mdiHeart : mdiHeartOutline" :color="library.isFavourite(featured) ? 'primary' : undefined" />
-              <v-tooltip activator="parent" :text="library.isFavourite(featured) ? $t('Remove from favourites') : $t('Favourite')" />
             </v-btn>
           </div>
 
@@ -261,6 +270,15 @@ const ahead = computed(() => ({
           :style="{ width: ui.rowCard }"
         />
       </scroll-row>
+
+      <!-- Nothing here to watch and nothing coming: say so, or it is a banner
+           over an empty page. The words Movies and Shows use. -->
+      <v-empty-state
+        v-if="offline && !kept.length && !library.resumeRow.length && !calendar.rows.fresh.length"
+        :icon="mdiDownloadOffOutline"
+        :title="$t('Nothing downloaded')"
+        :text="$t('What you download plays here without a network.')"
+      />
 
       <!-- To the thing itself, not straight into playback: an episode you are
            about to start deserves the page that says what it is, with Play on

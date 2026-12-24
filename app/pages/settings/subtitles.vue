@@ -35,6 +35,13 @@ const language = computed({
   set: (code: string) => (settings.subLang = code),
 })
 
+/** The same for the second line, which starts out as none. */
+const secondLanguage = computed({
+  get: () => languages.value.find(l => settings.secondSub && langName(l.value) === langName(settings.secondSub))?.value ?? '',
+  set: (code: string) => (settings.secondSub = code),
+})
+const secondLanguages = computed(() => [{ value: '', title: $t('None') }, ...languages.value.filter(l => l.value !== language.value)])
+
 const percent = (value: number) => new Intl.NumberFormat(locale.value, { style: 'percent' }).format(value)
 
 /** Preview frame height. mpv sizes subtitles against a 720-tall window. */
@@ -114,6 +121,20 @@ const SAMPLE = computed(() => $t('It was the fall that killed him.\nNot the drop
       />
       <p class="text-body-medium opacity-70">
         {{ $t('A track already inside the file is used first, then one that came with the download, and only then is OpenSubtitles searched. Picking a different language while watching changes this setting too.') }}
+      </p>
+
+      <v-select
+        v-model="secondLanguage"
+        :items="secondLanguages"
+        :label="$t('Second language')"
+        :disabled="!settings.autoSubs"
+        variant="solo-filled"
+        hide-details
+        :menu-props="{ maxHeight: 480 }"
+      />
+      <p class="text-body-medium opacity-70">
+        {{ $t('A second line at the top of the picture, for learning a language or for two people who read different ones.') }}
+        {{ $t('It never spends a download by itself.') }}
       </p>
 
       <v-switch

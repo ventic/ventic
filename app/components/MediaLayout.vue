@@ -2,12 +2,14 @@
 import type { Media } from '~/utils/tmdb'
 import { mdiAlertCircleOutline, mdiMovieOpenOutline, mdiRefresh } from '@mdi/js'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   items: Media[]
   pending: boolean
   done: boolean
   error?: string
-}>()
+  /** How far from the end of the list more is asked for, in pixels. */
+  ahead?: number
+}>(), { ahead: 900 })
 
 const emit = defineEmits<{ load: [] }>()
 
@@ -15,14 +17,17 @@ const ui = useUiStore()
 const scroller = ref<HTMLElement | null>(null)
 
 useInfiniteScroll(scroller, () => emit('load'), {
-  distance: 900,
+  distance: props.ahead,
   canLoadMore: () => !props.done && !props.pending && !props.error,
 })
 
 // A new list (filter changed, page opened) shows its own art and starts at the
 // top; appending a page leaves items[0] alone, so scrolling doesn't trigger it.
+// Not from behind another page, where a favourite added there changes this list:
+// the art is that page's until this one is back.
+let away = false
 watch(() => props.items[0], first => {
-  if (!first)
+  if (!first || away)
     return
   ui.ambient(first)
   scroller.value?.scrollTo({ top: 0 })
@@ -36,7 +41,13 @@ let at = 0
 useEventListener(scroller, 'scroll', () => {
   at = scroller.value?.scrollTop ?? at
 })
-onActivated(() => scroller.value?.scrollTo({ top: at }))
+onDeactivated(() => (away = true))
+onActivated(() => {
+  if (away && props.items[0])
+    ui.ambient(props.items[0])
+  away = false
+  scroller.value?.scrollTo({ top: at })
+})
 
 // Placeholders only while the first page is in flight — later pages append below
 // the existing ones, where the spinner already lives.
@@ -96,7 +107,7 @@ const empty = computed(() => !props.items.length && !props.pending && !props.err
         <span class="text-body-medium opacity-70">{{ $t('Nothing here.') }}</span>
       </slot>
 
-      <span v-else-if="done" class="text-body-small opacity-45">{{ $t('That\'s everything.') }}</span>
+      <span v-else-if="done" class="text-body-small opacity-60">{{ $t('That\'s everything.') }}</span>
     </div>
   </div>
 </template>

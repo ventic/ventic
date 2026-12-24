@@ -2,7 +2,7 @@
 // The token in TMDB_API is the v4 "API Read Access Token" (sent as a Bearer).
 
 import { mapLimit } from './profiles'
-import { images, offlineTitles, online, shelve, shelved } from './shelf'
+import { images, offlineTitles, shelve, shelved, unanswered } from './shelf'
 
 export type MediaType = 'movie' | 'tv'
 
@@ -72,18 +72,25 @@ export function tmdb<T>(path: string, params?: Record<string, unknown>): Promise
   const key = useSettingsStore().tmdbKey || useRuntimeConfig().public.TMDB_API
   // Titles and overviews come back in whatever the app is set to, as the
   // regional tag TMDB wants (`pt-BR` for the `pt` the URL carries) — see
-  // `tmdbLanguage`. TMDB falls back to English per field, so a language it
-  // has nothing in still returns a usable record.
+  // `tmdbLanguage`. A title it has no translation of falls back to the original
+  // one; a description comes back empty, which is what `withEnglish` is for.
   const query = { language: tmdbLanguage(), ...params }
   // Typed as it resolves, not as Nitro's route types would have it — `.then` on
   // those is a type instantiation too deep for the checker.
-  const asked = ($fetch<T>(path, { baseURL: 'https://api.themoviedb.org/3', params: query, headers: { Authorization: `Bearer ${key}` } }) as Promise<T>).catch(e => {
+  //
+  // With a limit, because a network that blocks TMDB often says nothing at all
+  // rather than no: without one a page waits on it for minutes, and nothing
+  // ever says why. ofetch's own retry adds nothing to it: it reuses the signal
+  // that has just run out.
+  const asked = ($fetch<T>(path, { baseURL: 'https://api.themoviedb.org/3', params: query, headers: { Authorization: `Bearer ${key}` }, timeout: 15_000 }) as Promise<T>).catch(async e => {
     // No answer at all, where an HTTP error is an answer: offline, whatever
     // `navigator.onLine` says — an always-on VPN with nothing under it keeps
     // that true with Wi-Fi and data off. An answer is no proof of the
     // opposite, since the HTTP cache gives one with no network; `reachable`.
+    // Waited for, so a page goes from loading to its offline list and not by
+    // way of an error.
     if (!(e as { response?: unknown }).response)
-      online.value = false
+      await unanswered()
     throw e
   })
 
@@ -102,6 +109,26 @@ export function tmdb<T>(path: string, params?: Record<string, unknown>): Promise
     },
     async e => (await shelved<T>('tmdb', id)) ?? Promise.reject(e),
   )
+}
+
+/**
+ * An answer with the holes in its translation filled from the English one.
+ *
+ * TMDB sends an empty string for a description it has no translation of, and
+ * "Episode 4" for an episode's name — in Slovenian that is every episode of
+ * Breaking Bad. English is what the reader gets everywhere else the app has no
+ * words of their own, so it is here too. Only an answer with something missing
+ * costs the second request, and one that fails leaves the first as it was.
+ */
+export async function withEnglish<T>(path: string, params: Record<string, unknown> | undefined, lacks: (raw: T) => boolean, fill: (raw: T, english: T) => T): Promise<T> {
+  const inEnglish = tmdbLanguage().startsWith('en')
+  const raw = await tmdb<T>(path, params)
+  if (inEnglish || !lacks(raw))
+    return raw
+  // Not `append_to_response`: nothing appended is ever filled in.
+  const { append_to_response: _, ...rest } = params ?? {}
+  const english = await tmdb<T>(path, { ...rest, language: 'en-US' }).catch(() => null)
+  return english ? fill(raw, english) : raw
 }
 
 const IMAGE_BASE = 'https://image.tmdb.org/t/p'
@@ -202,6 +229,26 @@ export function watchLink(type: MediaType, id: string | number, season?: number,
     query.set('e', String(episode))
   }
   return `${localePath('/watch')}?${query}`
+}
+
+/**
+ * TMDB's word for where a title stands. It answers this one in English whatever
+ * language it is asked in, so the nine of them are translated here; one it adds
+ * later shows as it came.
+ */
+const STATUS: Record<string, () => string> = {
+  'Released': () => $t('Released'),
+  'Ended': () => $t('Ended'),
+  'Returning Series': () => $t('Returning'),
+  'Canceled': () => $t('Cancelled'),
+  'In Production': () => $t('In production'),
+  'Post Production': () => $t('Post-production'),
+  'Planned': () => $t('Planned'),
+  'Rumored': () => $t('Rumoured'),
+  'Pilot': () => $t('Pilot'),
+}
+export function statusText(status: string) {
+  return STATUS[status]?.() ?? status
 }
 
 /** 148 -> "2h 28m". */
@@ -407,6 +454,15 @@ const DETAIL_APPEND = 'credits,videos,images,release_dates,content_ratings,exter
 interface RawCredit { id: number, name: string, character?: string, job?: string, profile_path?: string | null }
 interface RawImage { file_path: string, iso_639_1: string | null }
 interface RawVideo { key: string, site: string, type: string, official: boolean }
+/**
+ * TMDB's "Season 4", which is what it calls one nobody has named, in the words
+ * of the language on screen: it only has its own for some of them. A name of
+ * its own, and "Series 4", stay what they are.
+ */
+export function seasonName(name: string, number: number) {
+  return name === `Season ${number}` ? $t('Season {number}', { number }) : name
+}
+
 interface RawSeason { season_number: number, name: string, episode_count: number, air_date?: string | null, poster_path?: string | null, overview?: string }
 
 interface RawDetail extends TmdbItem {
@@ -562,7 +618,7 @@ function toDetail(raw: RawDetail, type: MediaType): MediaDetail {
       .filter(s => s.season_number > 0 && s.episode_count > 0)
       .map(s => ({
         number: s.season_number,
-        name: s.name,
+        name: seasonName(s.name, s.season_number),
         episodes: s.episode_count,
         year: (s.air_date ?? '').slice(0, 4),
         poster: s.poster_path ?? null,
@@ -584,7 +640,12 @@ function toDetail(raw: RawDetail, type: MediaType): MediaDetail {
  * parameters, or `tmdb`'s offline copy is filed under another name.
  */
 export function detailRequest(type: MediaType, id: string | number) {
-  return tmdb<RawDetail>(`/${type}/${id}`, { append_to_response: DETAIL_APPEND, include_image_language: 'en,null' })
+  return withEnglish<RawDetail>(
+    `/${type}/${id}`,
+    { append_to_response: DETAIL_APPEND, include_image_language: 'en,null' },
+    raw => !raw.overview,
+    (raw, english) => ({ ...raw, overview: english.overview }),
+  )
 }
 
 /** As the page shows it. */
@@ -628,7 +689,12 @@ export function useCollection(id: MaybeRefOrGetter<number | null | undefined>) {
       const at = toValue(id)
       if (!at)
         return null
-      const raw = await tmdb<{ name: string, overview?: string, poster_path?: string | null, backdrop_path?: string | null, parts?: TmdbItem[] }>(`/collection/${at}`)
+      const raw = await withEnglish<{ name: string, overview?: string, poster_path?: string | null, backdrop_path?: string | null, parts?: TmdbItem[] }>(
+        `/collection/${at}`,
+        undefined,
+        raw => !raw.overview,
+        (raw, english) => ({ ...raw, overview: english.overview }),
+      )
       const parts = (raw.parts ?? [])
         .flatMap(item => toMedia(item, 'movie') ?? [])
         // A part still unannounced has no date, and goes last.
@@ -674,7 +740,7 @@ interface RawEpisode {
 function toEpisode(e: RawEpisode): Episode {
   return {
     number: e.episode_number,
-    name: e.name ?? '',
+    name: e.name === `Episode ${e.episode_number}` ? $t('Episode {number}', { number: e.episode_number }) : e.name ?? '',
     overview: e.overview ?? '',
     air: e.air_date ?? '',
     runtime: e.runtime ?? 0,
@@ -688,16 +754,54 @@ interface RawSeasonDetail extends Omit<RawSeason, 'episode_count'> {
   episodes?: RawEpisode[]
 }
 
+/**
+ * Whether an episode's name is only TMDB's stand-in for one it has no
+ * translation of: its number and at most a word for "episode" — "Episode 4",
+ * "4. epizoda", "第4話".
+ */
+export function numbered(e: Pick<RawEpisode, 'name' | 'episode_number'>) {
+  const name = e.name ?? ''
+  if (!name)
+    return true
+  const words = name.replace(String(e.episode_number), ' ').match(/[\p{L}\p{M}]+|\d+/gu) ?? []
+  return name.includes(String(e.episode_number)) && (words.length <= 1 || words.join('').length <= 2)
+}
+
+/** One episode with what its own language is missing, from the English one. */
+export function fillEpisode<T extends RawEpisode>(e: T, english?: RawEpisode): T {
+  if (!english)
+    return e
+  return { ...e, overview: e.overview || english.overview, name: numbered(e) && !numbered(english) ? english.name : e.name }
+}
+
+/** A season's page, and what an offline download fetches ahead — the same request, as `detailRequest` is. */
+export function seasonRequest(id: string | number, season: string | number) {
+  return withEnglish<RawSeasonDetail>(
+    `/tv/${id}/season/${season}`,
+    undefined,
+    raw => !!raw.episodes?.some(e => !e.overview),
+    (raw, english) => {
+      const by = new Map(english.episodes?.map(e => [e.episode_number, e]))
+      return { ...raw, overview: raw.overview || english.overview, episodes: raw.episodes?.map(e => fillEpisode(e, by.get(e.episode_number))) }
+    },
+  )
+}
+
+/** One episode's page, likewise. */
+export function episodeRequest(id: string | number, season: string | number, episode: string | number) {
+  return withEnglish<RawEpisode>(`/tv/${id}/season/${season}/episode/${episode}`, undefined, raw => !raw.overview, fillEpisode)
+}
+
 export function useSeason(id: MaybeRefOrGetter<string | number>, season: MaybeRefOrGetter<number>) {
   return useAsyncData(
     () => `season-${toValue(id)}-${toValue(season)}`,
-    () => tmdb<RawSeasonDetail>(`/tv/${toValue(id)}/season/${toValue(season)}`),
+    () => seasonRequest(toValue(id), toValue(season)),
     {
       lazy: true,
       watch: [() => toValue(id), () => toValue(season)],
       transform: (raw): SeasonDetail => ({
         number: raw.season_number,
-        name: raw.name,
+        name: seasonName(raw.name, raw.season_number),
         overview: raw.overview ?? '',
         air: raw.air_date ?? '',
         poster: raw.poster_path ?? null,
@@ -782,7 +886,7 @@ export function useEpisode(
   return useAsyncData(
     () => `episode-${toValue(id)}-${toValue(season)}-${toValue(episode)}`,
     // guest_stars and crew come back on this endpoint without an append.
-    () => tmdb<RawEpisode>(`/tv/${toValue(id)}/season/${toValue(season)}/episode/${toValue(episode)}`),
+    () => episodeRequest(toValue(id), toValue(season), toValue(episode)),
     {
       lazy: true,
       watch: [() => toValue(id), () => toValue(season), () => toValue(episode)],
@@ -851,10 +955,10 @@ export function toPersonDetail(raw: RawPerson): PersonDetail {
   return {
     id: raw.id,
     name: raw.name ?? '',
-    // A biography is the one field TMDB does *not* fall back to English on: a
-    // language it has no translation in answers with an empty string, which is
-    // 33 of the app's languages showing a blank page. The English one is asked
-    // for alongside and stands in — see `translations` in the append below.
+    // Empty in a language TMDB has no translation in, like every description
+    // (`withEnglish`): 33 of the app's languages showed a blank page. A person's
+    // translations are few, so the English one rides along on the same request
+    // — see `translations` in the append below.
     biography: raw.biography
       || raw.translations?.translations.find(t => t.iso_639_1 === 'en')?.data?.biography
       || '',

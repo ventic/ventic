@@ -161,6 +161,7 @@ watch([() => shown.value.length, pending], () => {
       <template #view>
         <div class="h-[42px] shrink-0 overflow-hidden rounded-full bg-surface-container/50">
           <v-btn
+            v-tooltip="ui.hideWatched ? $t('Show watched') : $t('Hide watched')"
             icon
             size="42"
             variant="text"
@@ -169,7 +170,6 @@ watch([() => shown.value.length, pending], () => {
             @click="ui.hideWatched = !ui.hideWatched"
           >
             <v-icon :icon="ui.hideWatched ? mdiEyeOff : mdiEyeOutline" size="24" />
-            <v-tooltip activator="parent" :text="ui.hideWatched ? $t('Show watched') : $t('Hide watched')" />
           </v-btn>
         </div>
       </template>

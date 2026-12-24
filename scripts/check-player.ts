@@ -1,6 +1,7 @@
 import assert from 'node:assert'
 import { chapterAt, readChapters, skippable } from '../app/utils/chapters'
 import { deviceCodecs, exoEngine, hasNativePlayer, hasVideoOverlay, videoEngine } from '../app/utils/htmlvideo'
+import { SLEEP_WARNING, sleepDue, sleepLeft } from '../app/utils/sleep'
 import { nearestFrame, walkOrder } from '../app/utils/thumbs'
 // Self-check for the <video> player backend: `bun scripts/check-player.ts`.
 //
@@ -333,6 +334,20 @@ assert.match(lib, /awake::keep_awake/, 'and lib.rs hands it to the frontend')
 // timeout that works again after the credits and one that never does.
 assert.match(mpv, /watch\(\(\) => started\.value && !paused\.value/, 'and pausing lets the screen go')
 
+// Headphones unplugged mid-film are three backends and the page keeping one
+// bargain. mpv that can't open an output drops the audio *track*, and then no
+// output coming back is ever noticed — so each backend tells it to play into
+// nothing instead, and the page, seeing `null`, asks it to look again. Leave the
+// flag out of one and that platform's films go silent for good.
+assert.match(await Bun.file('src-tauri/src/player.rs').text(), /"--audio-fallback-to-null=yes"/, 'X11 keeps the track when the output goes')
+// An AppImage on a machine with no mpv: one word from Rust, a sentence here.
+assert.match(await Bun.file('src-tauri/src/player.rs').text(), /ErrorKind::NotFound \{\s*return Err\("no-mpv"\.into\(\)\)/)
+assert.match(await Bun.file('app/components/MpvPlayer.vue').text(), /String\(e\) === 'no-mpv'/, 'a missing mpv is said in words')
+assert.match(await Bun.file('src-tauri/src/player_windows.rs').text(), /"--audio-fallback-to-null=yes"/, 'so does Windows')
+assert.match(await Bun.file('src-tauri/src/player_macos.rs').text(), /set\("audio-fallback-to-null", "yes"\)/, 'and macOS')
+assert.match(mpv, /POLLED = \[[^\]]*'current-ao'/, 'the poll asks where the sound is going')
+assert.match(mpv, /p\['current-ao'\] === 'null'[^\n]*\n\s+ipc\(\['ao-reload'\]\)/, 'and has mpv look for an output while it is going nowhere')
+
 // The pointer over the picture is the same shape of seam, and fails the same
 // silent way. On X11 the arrow belongs to mpv's window rather than the page, and
 // mpv itself will not hide it: its autohide only ever acts on a window holding
@@ -505,5 +520,37 @@ for (const key of new Set(handed))
 assert.match(kotlin, /MediaSession\.Builder\(activity, p\)/, 'a film on screen is a media session')
 assert.match(kotlin, /fun stop\(\) \{[\s\S]*?mediaSession\?\.release\(\)/, 'which goes with the film, so the next app to play gets the buttons back')
 assert.match(kotlin, /mediaSession\?\.player = p/, 'and follows the player the software retry swaps in')
+
+// --- The sleep timer -------------------------------------------------------------
+assert.equal(sleepDue(null, 1000, false), '', 'no timer asks for nothing')
+assert.equal(sleepDue('end', 1000, false), '', 'and "when this ends" is the end\'s to answer, not the clock\'s')
+assert.equal(sleepDue(SLEEP_WARNING * 3, SLEEP_WARNING, false), '', 'two minutes out is too early to say')
+assert.equal(sleepDue(SLEEP_WARNING * 3, SLEEP_WARNING * 2, false), 'warn', 'a minute out it says so')
+assert.equal(sleepDue(SLEEP_WARNING * 3, SLEEP_WARNING * 2 + 1000, true), '', 'once')
+assert.equal(sleepDue(5000, 5000, false), 'stop', 'and at the time it stops, warned or not: a laptop can wake up past it')
+assert.equal(sleepLeft(61_000, 0), 2, 'minutes to go round up')
+assert.equal(sleepLeft('end', 0), 0)
+// Leaving is what saves the place and lets a television's screen go; a pause
+// does neither there.
+const sleepTimer = await Bun.file('app/composables/useSleepTimer.ts').text()
+assert.match(sleepTimer, /ui\.sleep = null\s+ctx\.exit\(\)/, 'it leaves the player rather than pausing it')
+
+// --- The second subtitle line -----------------------------------------------------
+const second = await Bun.file('app/composables/useSecondSubtitle.ts').text()
+assert.match(second, /'secondary-sid'/, 'the second line is mpv\'s own')
+assert.match(second, /\['sub-add', source, 'auto'/, 'and adding a file for it never takes the main line away')
+assert.match(mpv, /'secondary-sub-pos', pos/, 'which moves out from under the title bar')
+assert.match(mpv, /'osd-margin-y', Math\.round\(top/, 'and so do the messages, which nearly always answer a button')
+assert.match(mpv, /async function applySecondSub\(\)[\s\S]*?probeFiles\(hit\)/, 'put back by itself, it reads only what costs nothing')
+
+// --- Interlaced video -------------------------------------------------------------
+// Live channels and old broadcasts. `auto` looks at each frame, so a film that
+// isn't interlaced is left alone.
+assert.match(mpv, /'deinterlace', 'auto'/, 'mpv is asked to deinterlace what needs it')
+
+// --- Resuming ---------------------------------------------------------------------
+// A sample or a short cut played in the film's place: sought past its end, it was
+// over as it opened, and the film filed as watched.
+assert.match(mpv, /if \(saved && saved < duration\.value\) \{\s+seekTo\(saved\)/, 'a resume point this file never reaches is not one')
 
 console.log('player: ok')

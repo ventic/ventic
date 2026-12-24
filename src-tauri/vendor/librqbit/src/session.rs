@@ -153,6 +153,20 @@ pub struct Session {
     client_name_and_version: String,
 }
 
+/// ventic: a tracker as it can be asked through a proxy — see `make_peer_rx`.
+/// Not everybody writes a path on a UDP tracker, which has no use for one.
+fn over_http(tracker: url::Url) -> Option<url::Url> {
+    if tracker.scheme() != "udp" {
+        return Some(tracker);
+    }
+    // `set_scheme` won't go from a scheme it doesn't know to one it does.
+    let mut http = url::Url::parse(&format!("http{}", &tracker.as_str()["udp".len()..])).ok()?;
+    if http.path() == "/" {
+        http.set_path("/announce");
+    }
+    Some(http)
+}
+
 async fn torrent_from_url(
     reqwest_client: &reqwest::Client,
     url: &str,
@@ -705,9 +719,22 @@ impl Session {
 
             let reqwest_client = {
                 let builder = if let Some(proxy_url) = proxy_url {
-                    let proxy = reqwest::Proxy::all(proxy_url)
-                        .context("error creating socks5 proxy for HTTP")?;
-                    reqwest::Client::builder().proxy(proxy)
+                    // ventic: `socks5h` hands the tracker's name to the proxy. As
+                    // `socks5` it was looked up here first, so whoever answers
+                    // this machine's DNS still saw every tracker asked.
+                    let proxy =
+                        reqwest::Proxy::all(proxy_url.replacen("socks5://", "socks5h://", 1))
+                            .context("error creating socks5 proxy for HTTP")?;
+                    #[allow(unused_mut)]
+                    let mut b = reqwest::Client::builder().proxy(proxy);
+                    // ventic: bound like everything else — see `SocksProxyConfig::reach`.
+                    #[cfg(not(windows))]
+                    if let Some(bd) = opts.bind_device_name.as_ref()
+                        && !proxy_config.as_ref().is_some_and(|p| p.is_local())
+                    {
+                        b = b.interface(bd);
+                    }
+                    b
                 } else {
                     #[allow(unused_mut)]
                     let mut b = reqwest::Client::builder();
@@ -1055,6 +1082,21 @@ impl Session {
         self.root_span.as_ref().and_then(|s| s.id())
     }
 
+    /// ventic: what `stop` doesn't reach. A magnet is looked up inside the HTTP
+    /// request that asked for it, and that connection outlives the session: the
+    /// lookup went on asking trackers and peers from wherever the old session was
+    /// bound, after the caller had moved everything to a proxy or another
+    /// interface.
+    async fn until_stopped<T>(
+        &self,
+        fut: impl std::future::Future<Output = anyhow::Result<T>>,
+    ) -> anyhow::Result<T> {
+        tokio::select! {
+            result = fut => result,
+            _ = self.cancellation_token.cancelled() => bail!("the session was stopped"),
+        }
+    }
+
     /// Stop the session and all managed tasks.
     pub async fn stop(&self) {
         let torrents = self
@@ -1121,7 +1163,8 @@ impl Session {
                         AddTorrent::Url(url)
                             if url.starts_with("http://") || url.starts_with("https://") =>
                         {
-                            torrent_from_url(&self.reqwest_client, &url).await?
+                            self.until_stopped(torrent_from_url(&self.reqwest_client, &url))
+                                .await?
                         }
                         AddTorrent::Url(url) => {
                             bail!(
@@ -1564,6 +1607,13 @@ impl Session {
             trackers.extend(self.trackers.iter().cloned());
         }
 
+        // ventic: a proxy carries TCP, and a UDP tracker asked round it is told
+        // this machine's own address along with the torrent. Tracker software
+        // commonly answers HTTP on the same port, so that is what is asked instead.
+        if self.connector.proxied() {
+            trackers = trackers.into_iter().filter_map(over_http).collect();
+        }
+
         let tracker_rx_stats = PeerRxTorrentInfo {
             info_hash,
             session: self.clone(),
@@ -1639,7 +1689,7 @@ impl Session {
         trackers: &[url::Url],
         peer_opts: Option<PeerConnectionOptions>,
     ) -> anyhow::Result<ResolveMagnetResult> {
-        match read_metainfo_from_peer_receiver(
+        let lookup = read_metainfo_from_peer_receiver(
             self.peer_id,
             info_hash,
             Default::default(),
@@ -1647,9 +1697,8 @@ impl Session {
             Some(self.merge_peer_opts(peer_opts)),
             self.connector.clone(),
             self.client_name_and_version.clone(),
-        )
-        .await
-        {
+        );
+        match self.until_stopped(async { Ok(lookup.await) }).await? {
             ReadMetainfoResult::Found {
                 info,
                 info_bytes,

@@ -10,7 +10,8 @@
  * a few hundred — a thousand of either is a few hundred MB. Drop the oldest when
  * a TV box's few GB make that matter.
  */
-import { ref, shallowReactive } from 'vue'
+import { ref, shallowReactive, watch } from 'vue'
+import { SUPPORTERS_URL } from './supporters'
 
 const SHELVES = ['files', 'chosen', 'tmdb', 'images'] as const
 export type Shelf = typeof SHELVES[number]
@@ -49,17 +50,68 @@ export function shelve(shelf: Shelf, key: string, value: unknown) {
  * off "online".
  */
 export const online = ref(globalThis.navigator?.onLine ?? true)
-globalThis.addEventListener?.('online', () => (online.value = true))
-globalThis.addEventListener?.('offline', () => (online.value = false))
+
+/** How many times the network has come back, for a picture that failed without it (MediaPoster) to know it is worth another try. */
+export const returns = ref(0)
+watch(online, up => up && returns.value++, { flush: 'sync' })
 
 /**
- * Back online once TMDB answers past the HTTP cache, which answers the pages
- * seen before with no network at all — so `tmdb` succeeding proves nothing.
- * Opaque, because any answer will do and that needs no key.
+ * Not online, and the network isn't why: something else answers and TMDB
+ * doesn't, which is a provider or a DNS filter blocking it. What the app can
+ * show is the same either way, but told "you're offline" with a working
+ * connection, the user looks for a fault that isn't there (see OfflineBanner).
  */
-export function reachable(get: typeof fetch = fetch) {
-  return get('https://api.themoviedb.org/3/configuration', { mode: 'no-cors', cache: 'no-store' })
-    .then(() => (online.value = true), () => {})
+export const blocked = ref(false)
+
+globalThis.addEventListener?.('online', () => (online.value = true))
+globalThis.addEventListener?.('offline', () => (online.value = blocked.value = false))
+
+/**
+ * Any answer at all from TMDB, past the HTTP cache — which answers the pages
+ * seen before with no network, so `tmdb` succeeding proves nothing. Opaque,
+ * because that needs no key; and not waited on for long, because a network that
+ * blocks it often says nothing rather than no.
+ */
+function tmdbAnswers(get: typeof fetch) {
+  return get('https://api.themoviedb.org/3/configuration', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(5000) })
+    .then(() => true, () => false)
+}
+
+let asking: Promise<void> | null = null
+
+/**
+ * A request TMDB gave no answer to. It is asked again before that counts as
+ * offline: one dropped connection used to put every page on its offline list
+ * until the next look, half a minute later. Asked once, not by every row of a
+ * page whose requests all failed.
+ */
+export function unanswered(get: typeof fetch = fetch) {
+  if (!online.value)
+    return Promise.resolve()
+  return asking ??= tmdbAnswers(get).then(async yes => {
+    if (yes)
+      return
+    online.value = false
+    await elsewhere(get)
+  }).finally(() => (asking = null))
+}
+
+/** Back online once TMDB answers. */
+export async function reachable(get: typeof fetch = fetch) {
+  if (!(await tmdbAnswers(get)))
+    return elsewhere(get)
+  online.value = true
+  blocked.value = false
+}
+
+/**
+ * Whether anything answers at all, asked of an address the app reads anyway
+ * (the supporter list) and nothing new. Not again once it has: a blocked TMDB
+ * stays blocked for the evening, and this would be asked every half minute.
+ */
+async function elsewhere(get: typeof fetch) {
+  if (!blocked.value)
+    await get(SUPPORTERS_URL, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(() => (blocked.value = !online.value), () => {})
 }
 
 /**

@@ -103,6 +103,7 @@ const roomy = computed(() => width.value ? width.value >= (props.needs ?? 740) :
     <div v-if="ui.isGrid && !tv" class="hidden w-40 shrink-0 md:block">
       <v-slider
         v-model="ui.cardWidth"
+        :name="$t('Poster size')"
         :min="110"
         :max="300"
         :step="10"
@@ -136,9 +137,8 @@ const roomy = computed(() => width.value ? width.value >= (props.needs ?? 740) :
       color="primary"
       class="h-[42px] shrink-0 rounded-full bg-surface-container/50"
     >
-      <v-btn v-for="option in LAYOUTS" :key="option.value" :value="option.value" size="42" icon>
+      <v-btn v-for="option in LAYOUTS" :key="option.value" v-tooltip="option.title()" :value="option.value" size="42" icon>
         <v-icon :icon="option.icon" size="24" />
-        <v-tooltip activator="parent" :text="option.title()" />
       </v-btn>
     </v-btn-toggle>
   </div>

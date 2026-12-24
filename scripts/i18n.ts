@@ -49,6 +49,7 @@ import { extname, join, relative } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import * as vuetifyLocales from 'vuetify/locale'
+import { PLURALS } from '../i18n/plurals'
 
 // `.pathname` would do on the machines this is usually run from and on no
 // other: a file URL's path keeps its leading slash, so Windows gets `/C:/…`
@@ -250,8 +251,10 @@ for (const { code, name } of locales) {
 // --- report ---------------------------------------------------------------
 // vue-i18n compiles a message as it renders it, and `|` splits plural forms
 // while `@:` links to another key. A key is also its own English value, so a
-// pipe in the source text turns into a plural table nobody wrote.
-const risky = keys.filter(k => /\||@:|@\./.test(k))
+// pipe in the source text turns into a plural table nobody wrote - unless it is
+// the one that was meant: two halves that both name {count}.
+const counted = (k: string) => /^[^|]*\{count\}[^|]* \| [^|]*\{count\}[^|]*$/.test(k)
+const risky = keys.filter(k => /@:|@\./.test(k) || (k.includes('|') && !counted(k)))
 for (const key of risky)
   console.warn(`  WARN  "${key}" contains vue-i18n syntax (| or @:) — use a different wording, or it renders wrong.`)
 
@@ -266,12 +269,59 @@ const strayVuetify = await checkOurs()
 for (const stray of strayVuetify)
   console.warn(`  WARN  i18n/vuetify/${stray} is not a key Vuetify has — it would never render.`)
 
+/**
+ * What nothing else notices about a counted phrase: a catalog with a form too
+ * few prints the wrong noun, or none, for the numbers that needed it - and a
+ * rule in i18n/plurals.ts that is wrong does it for the whole language. Bun
+ * carries a full ICU, so the rules are held against the real ones here.
+ */
+async function checkPlurals() {
+  const wrong: string[] = []
+  for (const { code } of locales) {
+    const [forms, rule] = PLURALS[code] ?? [2, (n: number) => n === 1 ? 0 : 1]
+    const catalog = (await import(join(LOCALES_DIR, `${code}.ts`))).default as Record<string, unknown>
+    let split = false
+    for (const [key, value] of Object.entries(catalog)) {
+      if (typeof value !== 'string' || !value.includes('|') || value.startsWith(TODO))
+        continue
+      split = true
+      if (value.split(' | ').length !== forms)
+        wrong.push(`${code}: "${key}" has ${value.split(' | ').length} forms and the language has ${forms}`)
+    }
+    // Two numbers CLDR puts in one category must take one form. The other way
+    // round is a choice: Latvian's nought and Arabic's have no form of their own.
+    if (!split || !Intl.PluralRules.supportedLocalesOf(code).length)
+      continue
+    const icu = new Intl.PluralRules(code)
+    // One category is CLDR having nothing to say: Occitan has no rules there.
+    if (icu.resolvedOptions().pluralCategories.length === 1)
+      continue
+    const seen = new Map<string, number>()
+    for (let n = 0; n <= 250; n++) {
+      const category = icu.select(n)
+      const form = rule(n)
+      if (form >= forms || (seen.get(category) ?? form) !== form) {
+        wrong.push(`${code}: ${n} takes form ${form}, and CLDR's "${category}" takes ${seen.get(category)}`)
+        break
+      }
+      seen.set(category, form)
+    }
+    if (new Set(seen.values()).size !== forms)
+      wrong.push(`${code}: only ${new Set(seen.values()).size} of its ${forms} forms are ever picked`)
+  }
+  return wrong
+}
+
+const badPlurals = CHECK ? await checkPlurals() : []
+for (const line of badPlurals)
+  console.error(`  FAIL  ${line}`)
+
 if (CHECK) {
   if (changed)
     console.error(`\n${changed} locale file(s) are out of date. Run \`bun run i18n\`.`)
   if (pending.length)
     console.log(`\nUntranslated: ${pending.join(', ')}`)
-  process.exit(changed || risky.length || strayVuetify.length ? 1 : 0)
+  process.exit(changed || risky.length || strayVuetify.length || badPlurals.length ? 1 : 0)
 }
 
 console.log(`${changed} file(s) written.`)

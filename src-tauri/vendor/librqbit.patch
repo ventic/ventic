@@ -1,6 +1,6 @@
 diff -ruN -x VENTIC.md a/Cargo.toml b/Cargo.toml
---- a/Cargo.toml	2026-09-14 20:09:43.357002989 +0200
-+++ b/Cargo.toml	2026-09-14 20:19:05.595011409 +0200
+--- a/Cargo.toml	2026-12-24 03:32:57.405812170 +0100
++++ b/Cargo.toml	2026-12-24 03:42:32.888127771 +0100
 @@ -128,8 +128,12 @@
  [dependencies.base64]
  version = "0.22"
@@ -110,8 +110,8 @@ diff -ruN -x VENTIC.md a/Cargo.toml b/Cargo.toml
  version = "0.62"
  features = [
 diff -ruN -x VENTIC.md a/src/chunk_tracker.rs b/src/chunk_tracker.rs
---- a/src/chunk_tracker.rs	2026-09-14 20:09:43.359310150 +0200
-+++ b/src/chunk_tracker.rs	2026-09-14 20:19:05.594735250 +0200
+--- a/src/chunk_tracker.rs	2026-12-24 03:32:57.405903943 +0100
++++ b/src/chunk_tracker.rs	2026-12-24 03:42:32.891187093 +0100
 @@ -252,6 +252,45 @@
          self.have.as_slice()[id.get() as usize]
      }
@@ -159,8 +159,8 @@ diff -ruN -x VENTIC.md a/src/chunk_tracker.rs b/src/chunk_tracker.rs
          if self
              .have
 diff -ruN -x VENTIC.md a/src/http_api_types.rs b/src/http_api_types.rs
---- a/src/http_api_types.rs	2026-09-14 20:09:43.360134637 +0200
-+++ b/src/http_api_types.rs	2026-09-14 20:19:05.594791260 +0200
+--- a/src/http_api_types.rs	2026-12-24 03:32:57.405961102 +0100
++++ b/src/http_api_types.rs	2026-12-24 03:42:32.891358844 +0100
 @@ -23,6 +23,9 @@
      // Will force interpreting the content as a URL.
      pub is_url: Option<bool>,
@@ -180,8 +180,8 @@ diff -ruN -x VENTIC.md a/src/http_api_types.rs b/src/http_api_types.rs
              peer_opts: Some(PeerConnectionOptions {
                  connect_timeout: self.peer_connect_timeout.map(Duration::from_secs),
 diff -ruN -x VENTIC.md a/src/piece_tracker.rs b/src/piece_tracker.rs
---- a/src/piece_tracker.rs	2026-09-14 21:46:17.786344096 +0200
-+++ b/src/piece_tracker.rs	2026-09-14 22:33:38.611204418 +0200
+--- a/src/piece_tracker.rs	2026-12-24 03:32:57.406027163 +0100
++++ b/src/piece_tracker.rs	2026-12-24 03:42:32.891448649 +0100
 @@ -29,6 +29,8 @@
  pub struct InflightPiece {
      pub peer: PeerHandle,
@@ -348,9 +348,126 @@ diff -ruN -x VENTIC.md a/src/piece_tracker.rs b/src/piece_tracker.rs
 +        }
 +    }
  }
+diff -ruN -x VENTIC.md a/src/session.rs b/src/session.rs
+--- a/src/session.rs	2026-12-24 03:32:57.397589795 +0100
++++ b/src/session.rs	2026-12-24 03:42:32.894972748 +0100
+@@ -153,6 +153,20 @@
+     client_name_and_version: String,
+ }
+ 
++/// ventic: a tracker as it can be asked through a proxy — see `make_peer_rx`.
++/// Not everybody writes a path on a UDP tracker, which has no use for one.
++fn over_http(tracker: url::Url) -> Option<url::Url> {
++    if tracker.scheme() != "udp" {
++        return Some(tracker);
++    }
++    // `set_scheme` won't go from a scheme it doesn't know to one it does.
++    let mut http = url::Url::parse(&format!("http{}", &tracker.as_str()["udp".len()..])).ok()?;
++    if http.path() == "/" {
++        http.set_path("/announce");
++    }
++    Some(http)
++}
++
+ async fn torrent_from_url(
+     reqwest_client: &reqwest::Client,
+     url: &str,
+@@ -705,9 +719,22 @@
+ 
+             let reqwest_client = {
+                 let builder = if let Some(proxy_url) = proxy_url {
+-                    let proxy = reqwest::Proxy::all(proxy_url)
+-                        .context("error creating socks5 proxy for HTTP")?;
+-                    reqwest::Client::builder().proxy(proxy)
++                    // ventic: `socks5h` hands the tracker's name to the proxy. As
++                    // `socks5` it was looked up here first, so whoever answers
++                    // this machine's DNS still saw every tracker asked.
++                    let proxy =
++                        reqwest::Proxy::all(proxy_url.replacen("socks5://", "socks5h://", 1))
++                            .context("error creating socks5 proxy for HTTP")?;
++                    #[allow(unused_mut)]
++                    let mut b = reqwest::Client::builder().proxy(proxy);
++                    // ventic: bound like everything else — see `SocksProxyConfig::reach`.
++                    #[cfg(not(windows))]
++                    if let Some(bd) = opts.bind_device_name.as_ref()
++                        && !proxy_config.as_ref().is_some_and(|p| p.is_local())
++                    {
++                        b = b.interface(bd);
++                    }
++                    b
+                 } else {
+                     #[allow(unused_mut)]
+                     let mut b = reqwest::Client::builder();
+@@ -1055,6 +1082,21 @@
+         self.root_span.as_ref().and_then(|s| s.id())
+     }
+ 
++    /// ventic: what `stop` doesn't reach. A magnet is looked up inside the HTTP
++    /// request that asked for it, and that connection outlives the session: the
++    /// lookup went on asking trackers and peers from wherever the old session was
++    /// bound, after the caller had moved everything to a proxy or another
++    /// interface.
++    async fn until_stopped<T>(
++        &self,
++        fut: impl std::future::Future<Output = anyhow::Result<T>>,
++    ) -> anyhow::Result<T> {
++        tokio::select! {
++            result = fut => result,
++            _ = self.cancellation_token.cancelled() => bail!("the session was stopped"),
++        }
++    }
++
+     /// Stop the session and all managed tasks.
+     pub async fn stop(&self) {
+         let torrents = self
+@@ -1121,7 +1163,8 @@
+                         AddTorrent::Url(url)
+                             if url.starts_with("http://") || url.starts_with("https://") =>
+                         {
+-                            torrent_from_url(&self.reqwest_client, &url).await?
++                            self.until_stopped(torrent_from_url(&self.reqwest_client, &url))
++                                .await?
+                         }
+                         AddTorrent::Url(url) => {
+                             bail!(
+@@ -1564,6 +1607,13 @@
+             trackers.extend(self.trackers.iter().cloned());
+         }
+ 
++        // ventic: a proxy carries TCP, and a UDP tracker asked round it is told
++        // this machine's own address along with the torrent. Tracker software
++        // commonly answers HTTP on the same port, so that is what is asked instead.
++        if self.connector.proxied() {
++            trackers = trackers.into_iter().filter_map(over_http).collect();
++        }
++
+         let tracker_rx_stats = PeerRxTorrentInfo {
+             info_hash,
+             session: self.clone(),
+@@ -1639,7 +1689,7 @@
+         trackers: &[url::Url],
+         peer_opts: Option<PeerConnectionOptions>,
+     ) -> anyhow::Result<ResolveMagnetResult> {
+-        match read_metainfo_from_peer_receiver(
++        let lookup = read_metainfo_from_peer_receiver(
+             self.peer_id,
+             info_hash,
+             Default::default(),
+@@ -1647,9 +1697,8 @@
+             Some(self.merge_peer_opts(peer_opts)),
+             self.connector.clone(),
+             self.client_name_and_version.clone(),
+-        )
+-        .await
+-        {
++        );
++        match self.until_stopped(async { Ok(lookup.await) }).await? {
+             ReadMetainfoResult::Found {
+                 info,
+                 info_bytes,
 diff -ruN -x VENTIC.md a/src/storage/filesystem/fs.rs b/src/storage/filesystem/fs.rs
---- a/src/storage/filesystem/fs.rs	2026-09-14 20:09:43.361131843 +0200
-+++ b/src/storage/filesystem/fs.rs	2026-09-14 20:19:05.593855083 +0200
+--- a/src/storage/filesystem/fs.rs	2026-12-24 03:32:57.406108477 +0100
++++ b/src/storage/filesystem/fs.rs	2026-12-24 03:42:32.892127721 +0100
 @@ -98,6 +98,13 @@
          Ok(f.lock_read()?.set_len(len)?)
      }
@@ -366,8 +483,8 @@ diff -ruN -x VENTIC.md a/src/storage/filesystem/fs.rs b/src/storage/filesystem/f
          Ok(Box::new(Self {
              opened_files: self
 diff -ruN -x VENTIC.md a/src/storage/filesystem/sparse.rs b/src/storage/filesystem/sparse.rs
---- a/src/storage/filesystem/sparse.rs	2026-09-14 20:09:43.361202803 +0200
-+++ b/src/storage/filesystem/sparse.rs	2026-09-14 20:19:05.593836223 +0200
+--- a/src/storage/filesystem/sparse.rs	2026-12-24 03:32:57.406156496 +0100
++++ b/src/storage/filesystem/sparse.rs	2026-12-24 03:42:32.892154999 +0100
 @@ -10,3 +10,85 @@
  
      unsafe { DeviceIoControl(handle, FSCTL_SET_SPARSE, None, 0, None, 0, None, None).is_ok() }
@@ -455,8 +572,8 @@ diff -ruN -x VENTIC.md a/src/storage/filesystem/sparse.rs b/src/storage/filesyst
 +    Ok(())
 +}
 diff -ruN -x VENTIC.md a/src/storage/mod.rs b/src/storage/mod.rs
---- a/src/storage/mod.rs	2026-09-14 20:09:43.361310392 +0200
-+++ b/src/storage/mod.rs	2026-09-14 20:19:05.593970713 +0200
+--- a/src/storage/mod.rs	2026-12-24 03:32:57.406194688 +0100
++++ b/src/storage/mod.rs	2026-12-24 03:42:32.892517687 +0100
 @@ -168,6 +168,14 @@
      fn on_piece_completed(&self, _piece_index: ValidPieceIndex) -> anyhow::Result<()> {
          Ok(())
@@ -481,9 +598,129 @@ diff -ruN -x VENTIC.md a/src/storage/mod.rs b/src/storage/mod.rs
 +        (**self).discard(file_id, offset, len)
 +    }
  }
+diff -ruN -x VENTIC.md a/src/stream_connect.rs b/src/stream_connect.rs
+--- a/src/stream_connect.rs	2026-12-24 03:32:57.397807721 +0100
++++ b/src/stream_connect.rs	2026-12-24 03:42:32.892536441 +0100
+@@ -4,6 +4,7 @@
+ use librqbit_dualstack_sockets::ConnectOpts;
+ use librqbit_utp::{BindDevice, UtpSocketUdp};
+ use serde::Serialize;
++use tokio::net::TcpStream;
+ use tracing::debug;
+ 
+ use crate::{
+@@ -75,35 +76,74 @@
+         }
+         let host = url.host_str().context("missing host")?;
+         let port = url.port().context("missing port")?;
+-        let up = url
+-            .password()
+-            .map(|p| (url.username().to_owned(), p.to_owned()));
++        // ventic: decoded, as reqwest decodes its own copy of the same URL. Sent
++        // as written, a password with an @ in it was refused here and nowhere else.
++        let decoded = |s: &str| -> anyhow::Result<String> {
++            Ok(urlencoding::decode(s)
++                .context("invalid proxy login")?
++                .into_owned())
++        };
++        let up = match url.password() {
++            Some(p) => Some((decoded(url.username())?, decoded(p)?)),
++            None => None,
++        };
+         Ok(Self {
+-            host: host.to_owned(),
++            // ventic: a URL writes an IPv6 address in brackets, a resolver doesn't.
++            host: host.trim_matches(['[', ']']).to_owned(),
+             port,
+             username_password: up,
+         })
+     }
+ 
++    /// ventic: whether the proxy is on this machine. Reaching it then uses no
++    /// interface but loopback, whatever the session is bound to.
++    pub fn is_local(&self) -> bool {
++        self.host.eq_ignore_ascii_case("localhost")
++            || self
++                .host
++                .parse::<std::net::IpAddr>()
++                .is_ok_and(|ip| ip.is_loopback())
++    }
++
++    /// ventic: the proxy itself is reached through the interface the session is
++    /// bound to, like everything else. Without it a kill switch and a proxy
++    /// together left the proxy reachable, and so every peer, with the VPN down.
++    async fn reach(&self, bind_device: Option<&BindDevice>) -> tokio_socks::Result<TcpStream> {
++        let bind_device = if self.is_local() { None } else { bind_device };
++        let mut last = std::io::Error::other("the proxy's name has no address");
++        for addr in tokio::net::lookup_host((self.host.as_str(), self.port)).await? {
++            let opts = ConnectOpts {
++                source_port: None,
++                bind_device,
++            };
++            match librqbit_dualstack_sockets::tcp_connect(addr, opts).await {
++                Ok(stream) => return Ok(stream),
++                Err(e) => last = std::io::Error::other(e),
++            }
++        }
++        Err(last.into())
++    }
++
+     async fn connect(
+         &self,
+         addr: SocketAddr,
++        bind_device: Option<&BindDevice>,
+     ) -> tokio_socks::Result<(
+         impl tokio::io::AsyncRead + Unpin + 'static,
+         impl tokio::io::AsyncWrite + Unpin + 'static,
+     )> {
+-        let proxy_addr = (self.host.as_str(), self.port);
++        let proxy = self.reach(bind_device).await?;
+ 
+         let stream = if let Some((username, password)) = self.username_password.as_ref() {
+-            tokio_socks::tcp::Socks5Stream::connect_with_password(
+-                proxy_addr,
++            tokio_socks::tcp::Socks5Stream::connect_with_password_and_socket(
++                proxy,
+                 addr,
+                 username.as_str(),
+                 password.as_str(),
+             )
+             .await?
+         } else {
+-            tokio_socks::tcp::Socks5Stream::connect(proxy_addr, addr).await?
++            tokio_socks::tcp::Socks5Stream::connect_with_socket(proxy, addr).await?
+         };
+ 
+         Ok(tokio::io::split(stream))
+@@ -203,6 +243,12 @@
+         .await
+     }
+ 
++    /// ventic: whether peers are reached through a proxy, and so nothing may go
++    /// round it — see `make_peer_rx`.
++    pub fn proxied(&self) -> bool {
++        self.proxy_config.is_some()
++    }
++
+     pub fn stats(&self) -> &ConnectStatsAtomic {
+         &self.stats
+     }
+@@ -227,7 +273,11 @@
+ 
+         if let Some(proxy) = self.proxy_config.as_ref() {
+             let (r, w) = self
+-                .with_stat(ConnectionKind::Socks, addr.is_ipv6(), proxy.connect(addr))
++                .with_stat(
++                    ConnectionKind::Socks,
++                    addr.is_ipv6(),
++                    proxy.connect(addr, self.bind_device.as_ref()),
++                )
+                 .await?;
+             debug!(?addr, "connected through SOCKS5");
+             return Ok((
 diff -ruN -x VENTIC.md a/src/torrent_state/live/mod.rs b/src/torrent_state/live/mod.rs
---- a/src/torrent_state/live/mod.rs	2026-09-14 21:46:17.789153007 +0200
-+++ b/src/torrent_state/live/mod.rs	2026-09-14 22:26:57.036823519 +0200
+--- a/src/torrent_state/live/mod.rs	2026-12-24 03:32:57.406301058 +0100
++++ b/src/torrent_state/live/mod.rs	2026-12-24 03:42:32.893734878 +0100
 @@ -134,6 +134,10 @@
      fatal_errors_tx: Option<tokio::sync::oneshot::Sender<anyhow::Error>>,
  
@@ -677,8 +914,8 @@ diff -ruN -x VENTIC.md a/src/torrent_state/live/mod.rs b/src/torrent_state/live/
                      .await
                      {
 diff -ruN -x VENTIC.md a/src/torrent_state/streaming.rs b/src/torrent_state/streaming.rs
---- a/src/torrent_state/streaming.rs	2026-09-14 20:09:43.361919110 +0200
-+++ b/src/torrent_state/streaming.rs	2026-09-14 20:19:05.594588111 +0200
+--- a/src/torrent_state/streaming.rs	2026-12-24 03:32:57.406467171 +0100
++++ b/src/torrent_state/streaming.rs	2026-12-24 03:42:32.893880500 +0100
 @@ -3,7 +3,7 @@
      io::SeekFrom,
      sync::{

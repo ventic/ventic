@@ -22,6 +22,7 @@
  * series libraries. None is needed to watch a channel.
  */
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
+import { plainly } from './plainly'
 
 /** One channel from a playlist. */
 export interface Channel {
@@ -36,6 +37,15 @@ export interface Channel {
 }
 
 /**
+ * What `/watch` is asked to play a channel with. `ch` is which row of the list
+ * it was, and not the name or the URL: a playlist repeats both, and stepping on
+ * from the first of two rows sharing an address would go round and round.
+ */
+export function channelQuery(channel: Channel) {
+  return { url: channel.url, title: channel.name, live: 1, ch: channel.id }
+}
+
+/**
  * A playlist host is somebody's IPTV panel, not an addon server: it sends no
  * `Access-Control-Allow-Origin`, and a `tauri://` origin is bound by CORS like
  * any other page. So this one fetch goes through Rust, where that rule does not
@@ -44,13 +54,18 @@ export interface Channel {
  * `bun run dev` has no Rust under it and falls back to the browser's fetch,
  * where only a playlist that does send the header will load. The *streams*
  * never come this way: mpv and ExoPlayer open the channel URL themselves.
+ *
+ * Two limits, because the long one covers the whole download: a playlist with
+ * every film in it is 31 MB, which a 10 Mbit line needs half a minute for. A
+ * host that isn't there is known in fifteen seconds all the same.
  */
 function get(url: string) {
-  const f = '__TAURI_INTERNALS__' in globalThis ? tauriFetch : globalThis.fetch
-  return f(url, { signal: AbortSignal.timeout(30_000) })
+  return '__TAURI_INTERNALS__' in globalThis
+    ? tauriFetch(url, { signal: AbortSignal.timeout(120_000), connectTimeout: 15_000 })
+    : globalThis.fetch(url, { signal: AbortSignal.timeout(120_000) })
 }
 
-/** `get`, and a failure worded by the playlist it came from — never its URL. */
+/** `get`, and a refusal worded by the playlist it came from. No answer is `fetchChannels`'s to word. */
 async function read(url: string, playlist = url) {
   const res = await get(url)
   if (!res.ok)
@@ -301,7 +316,12 @@ async function json(url: string, action?: string) {
   if (action)
     u.searchParams.set('action', action)
   // A panel answers a bad request with an HTML page as often as with JSON.
-  return (await read(u.href, url)).json().catch(() => null)
+  // Anything else is the list not arriving, and that is not a wrong password.
+  return (await read(u.href, url)).json().catch((e: unknown) => {
+    if ((e as Error)?.name !== 'SyntaxError')
+      throw e
+    return null
+  })
 }
 
 /**
@@ -337,8 +357,16 @@ export async function xtreamChannels(url: string, from = '0') {
  * a source that doesn't answer.
  */
 export async function fetchChannels(urls: string[]): Promise<Channel[]> {
-  const results = await Promise.allSettled(urls.map(async (url, i) =>
-    isXtream(url) ? xtreamChannels(url, String(i)) : parseM3u(await (await read(url)).text(), String(i))))
+  const results = await Promise.allSettled(urls.map(async (url, i) => {
+    try {
+      return isXtream(url) ? await xtreamChannels(url, String(i)) : parseM3u(await (await read(url)).text(), String(i))
+    }
+    catch (e) {
+      // Round the request and the reading of it both: the limit can run out in
+      // the middle of a long list. Never its URL — see `plainly`.
+      throw plainly(e, playlistName(url))
+    }
+  }))
 
   const channels = results.flatMap(r => r.status === 'fulfilled' ? r.value : [])
   // Some channels is a working page. None, with something rejected, reads as an
@@ -349,7 +377,11 @@ export async function fetchChannels(urls: string[]): Promise<Channel[]> {
     // the page shows `.message` — so wrapping put the word "Error" in front of
     // a sentence that already read as one.
     if (failed)
-      throw failed.reason instanceof Error ? failed.reason : new Error(String(failed.reason))
+      throw failed.reason
+    // Read, and nothing in it: usually the address of the page the playlist is
+    // linked from. Left at an empty list, the page said no channel *matched*.
+    if (urls.length)
+      throw new Error($t('No channels in {playlist}. Check its address.', { playlist: playlistName(urls[0]!) }))
   }
   return channels
 }

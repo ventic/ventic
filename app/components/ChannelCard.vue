@@ -14,7 +14,7 @@ const library = useLibraryStore()
  */
 const to = computed(() => ({
   path: localePath('/watch'),
-  query: { url: props.channel.url, title: props.channel.name, live: 1 },
+  query: channelQuery(props.channel),
 }))
 
 const favourite = computed(() => library.isChannelFavourite(props.channel.name))
@@ -74,6 +74,7 @@ const reserve = computed(() => `${ui.cardWidth}px ${Math.round(ui.cardWidth * 0.
              `contextmenu` above, which the heart badge answers. -->
         <div v-if="hover" class="absolute inset-0 flex justify-end bg-gradient-to-b from-black/70 to-transparent">
           <v-btn
+            v-tooltip="favourite ? $t('Remove from favourites') : $t('Favourite')"
             icon
             size="small"
             variant="text"
@@ -82,7 +83,6 @@ const reserve = computed(() => `${ui.cardWidth}px ${Math.round(ui.cardWidth * 0.
             @click.stop.prevent="library.toggleChannelFavourite(channel.name)"
           >
             <v-icon :icon="favourite ? mdiHeart : mdiHeartOutline" size="18" :color="favourite ? 'primary' : undefined" />
-            <v-tooltip activator="parent" :text="favourite ? $t('Remove from favourites') : $t('Favourite')" />
           </v-btn>
         </div>
       </transition>

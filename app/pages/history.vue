@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { mdiHistory } from '@mdi/js'
 
+// Back from a title is back to the place it was opened from.
+definePageMeta({ keepalive: true })
+
 // library.history is one entry per title rather than per episode — a show you
 // are ten episodes into should take up one card, not ten.
 const library = useLibraryStore()

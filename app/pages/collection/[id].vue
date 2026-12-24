@@ -48,7 +48,7 @@ const meta = computed(() => {
   const first = years[0]
   const last = years.at(-1)
   return [
-    $t('{count} films', { count: list.length }),
+    $t('{count} film | {count} films', { count: list.length }),
     first && last && first !== last ? `${first}–${last}` : first,
     seen.value ? $t('{watched} of {total} watched', { watched: seen.value, total: list.length }) : '',
   ].filter(Boolean)
@@ -81,7 +81,7 @@ const meta = computed(() => {
               <span v-for="part in meta" :key="part">{{ part }}</span>
             </div>
 
-            <p v-if="collection.overview" class="max-w-3xl text-body-medium opacity-85">
+            <p v-if="collection.overview" dir="auto" class="max-w-3xl text-body-medium opacity-85">
               {{ collection.overview }}
             </p>
 

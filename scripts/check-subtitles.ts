@@ -145,7 +145,36 @@ assert.equal(cues[1]!.text, '- General Kenobi.\n- [lightsaber hums]')
 const vtt = parseCues('WEBVTT\n\n00:00:12.500 --> 00:00:14.000 line:0\nHello there.\n')
 assert.equal(vtt.length, 1)
 assert.equal(vtt[0]!.start, 12.5)
-assert.deepEqual(parseCues('[Script Info]\nDialogue: 0,0:00:01.00'), [], 'ASS parses to nothing, not to junk')
+assert.deepEqual(parseCues('[Script Info]\nDialogue: 0,0:00:01.00'), [], 'a broken ASS file parses to nothing, not to junk')
+
+// ASS, as a fansub writes it: out of order, styled, a sign typeset in two
+// layers, a shape, a comment, and a comma in the line itself.
+const ASS = `[Script Info]
+Title: x
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize
+Style: Default,Arial,20
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:01:05.50,0:01:07.00,Default,,0,0,0,,{\\i1}Well,{\\i0} hello\\Nthere{a note}
+Comment: 0,0:01:05.50,0:01:07.00,Default,,0,0,0,,not shown
+Dialogue: 1,0:00:02.25,0:00:04.00,Sign,,0,0,0,,{\\pos(1,2)\\blur2}EXIT
+Dialogue: 0,0:00:02.25,0:00:04.00,Sign,,0,0,0,,{\\pos(1,2)}EXIT
+Dialogue: 0,0:00:03.00,0:00:04.00,Sign,,0,0,0,,{\\an7\\p1}m 0 0 l 100 0 100 100
+`
+assert.deepEqual(parseCues(ASS), [
+  { start: 2.25, end: 4, text: 'EXIT' },
+  { start: 65.5, end: 67, text: 'Well, hello\nthere' },
+], 'the words of an ASS file, once each and in order')
+assert.deepEqual(parseCues(ASS.replace(/\n/g, '\r\n')), parseCues(ASS))
+// SSA's own field order: `Marked` where ASS has a layer, and a `!Effect` never.
+assert.deepEqual(
+  parseCues('[Events]\nFormat: Marked, Start, End, Style, Text\nDialogue: Marked=0,0:00:01.00,0:00:02.00,Default,Hi, you'),
+  [{ start: 1, end: 2, text: 'Hi, you' }],
+  'the fields are read by the file\'s own Format line',
+)
 
 // Markup is for whoever renders the line. Everywhere but mpv the page draws the
 // text as plain DOM, so anything left in here is read out as characters — which
@@ -448,14 +477,25 @@ for (const key of ['autoSubs', 'subLang'])
 // The one thing ahead of it is what a cast brought, which the sending screen
 // had on — and nothing else is.
 const preferred = player.slice(player.indexOf('async function applyPreferredSub()'))
-const guard = preferred.indexOf('if (!settings.autoSubs || !subLang.value)')
+const guard = preferred.indexOf('if (!settings.autoSubs)')
 assert.ok(guard > 0 && !/loadFile|setSid|fetchExternals|keptSubtitle/.test(preferred.slice(0, guard).replace('applyHanded(cast.subtitle)', '')), 'nothing is applied while the switch is off')
 assert.ok(preferred.indexOf('return applyHanded(cast.subtitle)') < guard, 'but what a cast brought')
+
+// A file of the user's own was picked by somebody who had seen what the film
+// came with, so it comes back ahead of the film's tracks — until one of those is
+// picked over it, or it would come back for ever.
+const ownFirst = preferred.indexOf('if (kept?.own')
+assert.ok(ownFirst > guard && ownFirst < preferred.indexOf('embedded.value.find'), 'their own file goes on before the film\'s own track')
+const picksTrack = player.slice(player.indexOf('async function useTrack('))
+assert.ok(picksTrack.slice(0, picksTrack.indexOf('\n}')).includes('disownSubtitle('), 'and stops once a track is chosen over it')
 
 // The player edits the same setting the page does, so turning subtitles off
 // mid-film means off next time too — which is what clearing the remembered
 // language used to do, back when the language was the only state there was.
-assert.match(player, /function subsOff\(\)[\s\S]{0,120}settings\.autoSubs = false/, 'off means off next time')
+const off = player.match(/function subsOff\([^)]*\) \{([\s\S]*?)\n\}/)?.[1] ?? ''
+assert.match(off, /settings\.autoSubs = false/, 'off means off next time')
+// The second line has an off of its own, and it must not be the main one's.
+assert.match(off, /line === 2\) \{\s*settings\.secondSub = ''\s*return /, 'and the second line going off leaves the main one as it was')
 assert.match(player, /function prefer\(code: string\)[\s\S]{0,120}settings\.autoSubs = true/, 'and picking one turns it back on')
 
 // A remote opens the panel from the bottom bar and has to land inside it. The

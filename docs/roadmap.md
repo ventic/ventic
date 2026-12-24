@@ -9,9 +9,9 @@ Numbers like **+65** are upvotes on an open request.
 | | Ventic | Stremio | Nuvio |
 |---|---|---|---|
 | Torrents | Full in-process client: seeding, limits, file picks, disk budget, Wi-Fi only, auto stream-vs-keep | Streaming cache; download manager is **paid** ($39.99/yr), desktop + Android phone only | Separate TorrServer binary (macOS flags it as malware); HTTP-only downloads, phone only |
-| VPN kill switch | Interface bind | Open request (+12), SOCKS5 (+23) | None |
+| VPN kill switch | Interface bind, and a SOCKS5 proxy | Open request (+12), SOCKS5 (+23) | None |
 | Dialogue boost / levelling | Yes | **2nd most-upvoted request** (+65) | Plain gain only |
-| Cast to your own TV | Ventic→Ventic, pairing code, position, local files | Chromecast only | None (open request) |
+| Cast to your own TV | Ventic→Ventic, pairing code, position, local files; a smart TV's own player over DLNA | Chromecast only | None (open request) |
 | IPTV | M3U + Xtream native | Addons only | None (open requests) |
 | Account | None; WebDAV sync you own, per-entry merge | Stremio account | Nuvio account on their Supabase |
 | In-app update on Android TV | Yes, Play-aware | **3rd most-upvoted request** (+64) | Yes |
@@ -127,7 +127,7 @@ One at a time, in this order. Each item names where it starts and what proves it
   (a phone's WebView never did), and a media3 `MediaSession` in `Player.kt` takes Bluetooth and
   Assistant commands. No notification or lock-screen controls — that needs a `MediaSessionService`.
 
-### 7. [ ] SOCKS5 proxy for the engine
+### 7. [x] SOCKS5 proxy for the engine
 
 - **Why:** Stremio +23. The vendored librqbit already takes one (`socks_proxy_config` in
   `src-tauri/vendor/librqbit/src/session.rs`).
@@ -141,6 +141,11 @@ One at a time, in this order. Each item names where it starts and what proves it
   UDP trackers, the DHT and the listen port (UPnP) would still use the real address, so an honest
   setting has to switch all three off while a proxy is set — and the UDP trackers need a line in
   the vendored patch, since the session has no option to drop them.
+- **Done (2026-12-24):** `src-tauri/src/proxy.rs` and a *Proxy* section under Settings → Network.
+  The setting is a file in app data and never a `ventic.` key, so there is nothing for `SECRET`.
+  UDP trackers are asked over HTTP rather than dropped. Checked with an independent SOCKS5 server
+  and a packet capture between two network namespaces: only TCP to the proxy left the machine. Not
+  yet tried against a proxy on the internet, on Windows or on Android.
 
 ### 8. [ ] Auto frame rate on Android TV
 
@@ -189,11 +194,19 @@ One at a time, in this order. Each item names where it starts and what proves it
 - **What:** ticks from mpv `chapter-list` on `PlayerSlider.vue`; chapter next/prev keys.
 - **Platforms:** desktop (mpv). Shares chapter reading with #4.
 
-### 15. [ ] Anime4K / upscaling shaders
+### 15. [ ] Anime4K / upscaling shaders (tried, not worth it so far)
 
 - **Why:** asked for on Nuvio desktop.
 - **What:** a player preset setting mpv `glsl-shaders` to bundled Anime4K shaders (MIT).
 - **Platforms:** desktop. Mind `bun run build:windows` bundling and the macOS libmpv render path.
+- **Tried (2026-12-24), left out:** Anime4K 4.0.1, Mode A, the light and the strong set, on one drawn
+  test picture shrunk to 480p and 720p, compressed, and played at 1080p on an Intel Iris Xe. From 720p
+  the difference is hard to see. From 480p the lines are crisper, but greens moved by up to nine levels
+  of 255 and lettering grew a halo; PSNR against the original was lower with the shaders both times
+  (27.8 against 29.5 dB, and 32.0-32.6 against 33.2). The strong set took 44 ms a frame and dropped
+  some, the light one 17 ms. Real anime was not tried, nor a 4K screen, where there is more to scale.
+- **If it is picked up again:** mpv takes the shaders as files only (`memory://` is listed and silently
+  ignored), so they have to be written to the app's cache before `glsl-shaders` is set over IPC.
 
 ## Deliberately left out
 

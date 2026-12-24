@@ -316,7 +316,7 @@ async function openFolder() {
       <settings-stepper v-model="capGb" :values="CAPS" :format="cap" />
 
       <div class="flex flex-col gap-1">
-        <v-progress-linear :model-value="usedShare" />
+        <v-progress-linear :model-value="usedShare" :aria-label="$t('Cache limit')" />
         <div class="text-body-small opacity-70">
           {{ $t('{used} used', { used: bytesText(downloads.used) }) }}
           <template v-if="isFinite(downloads.budget)">

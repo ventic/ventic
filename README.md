@@ -136,7 +136,8 @@ with audio auto-sync, seek-preview thumbnails, audio and subtitle track menus, s
 
 An in-process BitTorrent engine with a real downloads page: magnets, `.torrent` files, file
 selection, seeding, speed limits, a disk budget that evicts oldest-watched first, a
-Wi-Fi-only switch, streaming through a buffer where the disk is small, and a VPN kill switch.
+Wi-Fi-only switch, streaming through a buffer where the disk is small, a VPN kill switch and a
+SOCKS5 proxy.
 
 </td>
 </tr>
@@ -237,10 +238,11 @@ expired or lapsed. The Live TV channels are a made-up demo playlist.</sub>
 | **Movies** / **TV** / **Anime** | Browse rows with grid or list layout, remembered per session — and an eye toggle that hides what you've already seen |
 | **Search** | One box across TMDB; results carry straight through to a source search |
 | **Favourites** / **Watchlist** / **History** | The three local lists |
+| **Bring your lists** | Under *Settings → Account*: the CSV files IMDb lets you download and the zip Letterboxd does, added to your history, watchlist and favourites at the dates they carry. Nothing to connect; what TMDB isn't sure about is listed for you instead of guessed at. Not on a TV, which has nothing to choose a file with |
 | **Calendar** | New and upcoming episodes of every show in your lists or watched lately — out this week, today, tomorrow, later — with a New badge on their cards and, on the desktop, an opt-in notice on air day |
 | **Detail** | Backdrop, synopsis, cast, trailer, seasons and episodes with per-episode state, an episode-ratings heatmap of the whole show, a random-episode button, and Download season |
 | **People** | An actor's or director's page, with their films and shows to browse on from |
-| **Live TV** | Channels from an M3U playlist or an Xtream login, filtered by category and searchable, favourites first |
+| **Live TV** | Channels from an M3U playlist or an Xtream login, filtered by category and searchable, favourites first. Channel up and down in the player, through the list as you left it: a remote's channel keys or its up and down, PageUp/PageDown, or the buttons |
 | **Downloads** | The engine's UI — add, pick files, pause, seed, limit, evict |
 | **Profiles** | Who's watching — a library per person, and a child's profile with a rating ceiling and a daily watch time, behind one household PIN |
 | **Settings** | Appearance, Language, Sources, Use your phone, Subtitles, Audio, Keyboard, Network, Storage, Profiles, Account, Support, About — with a search box that finds a setting in any of the 72 languages |
@@ -257,15 +259,18 @@ One component, one set of controls, three backends underneath.
 | **Backends** | Embedded mpv (Linux, Windows, macOS), ExoPlayer (Android), webview `<video>` (browser) — all answering the same command/property protocol |
 | **Start early** | Playback begins on the first bytes; the engine is polled for a real byte before mpv launches, so a fresh torrent never opens a black box |
 | **Seek preview** | Frames pulled with ffmpeg and cached, warmed only while the control bar is up |
-| **Tracks** | The file's own audio and subtitle tracks, the release's subtitle files, and OpenSubtitles — in one menu |
+| **Tracks** | The file's own audio and subtitle tracks, the release's subtitle files, OpenSubtitles, and a subtitle file of your own (SRT, VTT, ASS, or one in a ZIP) — in one menu. Yours is remembered for that film |
 | **Subtitle styling** | Font, size, colour, outline, position, applied to mpv and to the page-drawn cues alike, previewing live from Settings |
+| **Two languages at once** | A second subtitle line at the top of the picture, for learning a language or for two people who read different ones. Remembered, and it never spends a download by itself |
 | **Volume levelling** | Quiet dialogue up, loud scenes down, in four steps — plus a dialogue boost that raises the centre channel of a 5.1 mix and nothing else. Set a default under Settings, or change the film you're watching from the player's Audio panel, which remembers that title alone |
 | **Auto-sync** | A file cut for another release is slid onto the audio's silence map (desktop only — it needs ffmpeg, which Windows bundles) |
 | **Resume** | Progress recorded as it plays, per episode, and picked back up from the card or the detail page |
 | **Chapters** | Marked on the seek bar and named in its bubble, walked with PageUp/PageDown, and a **Skip intro** / **Skip credits** button for chapters named like one (desktop — mpv reads chapters, ExoPlayer doesn't). In an episode's last minute, the next one is a button away everywhere, and OK presses it |
 | **Picture and sound** | Zoom to fill for ultrawide screens and letterboxed films, on every backend; audio delay for a release whose sound is out of step (mpv) |
+| **Sleep timer** | 15 minutes to two hours, or when this ends: it saves your place and closes the film, so the screen can sleep too |
+| **Frame by frame** | <kbd>,</kbd> and <kbd>.</kbd> step one frame back and forward (mpv), and interlaced channels are deinterlaced by themselves |
 | **Media keys** | A keyboard's play key, a headset's button and the desktop's media widget drive the player (MPRIS on Linux), and a remote's play/pause, rewind and fast-forward work in the player |
-| **Casting** | Hand the film to another Ventic on the same network — it streams from the device that already has it, resuming where you were, so nothing is downloaded twice. Devices are found by sweeping the subnet; acting on a cast needs the pairing code the receiving device shows. LAN only, off until switched on under Settings → Network, and no account or server anywhere in it |
+| **Casting** | Hand the film to another Ventic on the same network — it streams from the device that already has it, resuming where you were, so nothing is downloaded twice. Devices are found by sweeping the subnet; acting on a cast needs the pairing code the receiving device shows. LAN only, off until switched on under Settings → Network, and no account or server anywhere in it. A television with no Ventic on it works too where it has a DLNA player: it gets this one film and the subtitles you added, with play, pause and skip from here — what it can decode is up to the set |
 | **Fullscreen** | Held for as long as the player is mounted; Android goes landscape and immersive |
 
 The native mpv surface paints *above* the webview, so the controls can't just be stacked over it
@@ -329,6 +334,7 @@ The engine runs inside the app process, which has consequences worth knowing.
 | **Playback first** | While a film is still arriving, everything else waits; the moment its last byte lands the rest resume, so the next episode is coming down before this one ends |
 | **Next episode** | Most of the way through an episode, the next one starts downloading — once this one is on the disk, never under a stream, never on mobile data with Wi-Fi only set — and plays from the disk when you get to it. A whole season is one button on its page |
 | **VPN kill switch** | Settings → Network ties the engine to the VPN's interface, so when the tunnel drops there is no route out at all — nothing polls for a leak. Linux and macOS; Android has its own *Block connections without VPN* |
+| **SOCKS5 proxy** | Settings → Network sends peers and trackers through a proxy, with or without a login. What a proxy can't carry — the DHT, the peer port, local discovery — is switched off with it, and if the proxy stops answering, torrents stop rather than go round it. Expect fewer peers |
 | **Android** | A foreground service keeps the process alive while something is downloading; without it, "the user opened another app" means "the download stopped" |
 
 <p align="right"><a href="#readme-top">&#9650; back to top</a></p>
@@ -336,17 +342,22 @@ The engine runs inside the app process, which has consequences worth knowing.
 ### Subtitles
 
 Files that came inside the torrent are offered first — they're already on disk, already cut to
-that release, and work with no network at all. Otherwise the OpenSubtitles list comes from
-Stremio's public addon, so there's no API key in the app and no quota to hit; any source you
-configured is asked too, since one addon base answers `/subtitles/` and `/stream/` alike.
+that release, and work with no network at all. A file of your own can go on from the same menu,
+and comes back by itself the next time you play that film. Otherwise the list is put together
+from Stremio's public OpenSubtitles addon, which is free, and OpenSubtitles' own catalogue, which
+is far larger and allows a household five downloads a day. SubSource and SubDL are asked too if
+you add your own key under *Settings → Subtitles*, and so is any source you configured, since one
+addon base answers `/subtitles/` and `/stream/` alike. A file that would spend one of the day's
+downloads says so before you pick it, and every file read is kept, so going back to a film costs
+nothing.
 
-That listing carries a URL and a language and nothing else — no release name, no
+The free listing carries a URL and a language and nothing else — no release name, no
 hearing-impaired flag, and it matches on the IMDb id alone, which is why a list of forty files
-for one film holds so many that were never cut for the copy you are playing. So the files
-themselves are read: each candidate is downloaded and parsed, and the menu says how long it
-runs, how many lines it has and whether it is the captioned cut. One that plainly doesn't cover
-this video's runtime — another episode, an extended cut, a different film after a bad title
-match — sorts last and says so. Where a provider does name a file, that name is what you see.
+for one film holds so many that were never cut for the copy you are playing. So the free files
+are read: each candidate is downloaded and parsed, and the menu says how long it runs, how many
+lines it has and whether it is the captioned cut. One that plainly doesn't cover this video's
+runtime — another episode, an extended cut, a different film after a bad title match — sorts last
+and says so. Where a provider does name a file, that name is what you see.
 The chosen language is remembered for the next episode, and where mpv isn't drawing the cues the
 page draws them with the same font, size and colour settings.
 
@@ -497,7 +508,7 @@ Besides the sources you add and the peers your torrents connect to, Ventic reach
 | **Stremio's public addons** | `opensubtitles-v3.strem.io` for the subtitle list, and `v3-cinemeta.strem.io` for the one case TMDB can't produce an IMDb id. A guest arrangement, not an agreement: if either stops answering, search reports it and playback carries on. |
 | **YouTube** (`youtube-nocookie.com`) | A title's trailer, in YouTube's own embedded player on its no-cookie domain. |
 | **GitHub** (`api.github.com`) | One request at startup asking whether a newer Ventic has been released — the public releases endpoint, unauthenticated, sending nothing but the request itself. |
-| **GitHub** (`raw.githubusercontent.com`) | `supporters.json` from this repository, when *Settings → Support* is opened. A static file; Ko-fi is never contacted by the app. |
+| **GitHub** (`raw.githubusercontent.com`) | `supporters.json` from this repository, when *Settings → Support* is opened, and once when TMDB doesn't answer, to tell a blocked TMDB from no internet at all. A static file; Ko-fi is never contacted by the app. |
 | **Addresses you type** | A Live TV playlist or Xtream server, and the WebDAV folder sync uses — each only once you have added it. Casting and the phone setup page stay on your own network. |
 
 `app/utils/torrents.ts` additionally appends a handful of well-known public trackers to magnets
