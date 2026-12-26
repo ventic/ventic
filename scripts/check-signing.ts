@@ -42,6 +42,13 @@ assert.equal(
   'Ventic_0.7.3_x64-setup.exe',
   'the file name is read out of a real tauri updater signature',
 )
+// And one from v0.9.0: tauri-cli 2.13 writes the version after the file name.
+const REAL_VERSIONED_SIGNATURE = 'dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSYzRLcElvWWxHTm5FK3N2TCtuNE92UnZlMW5RcytaY2NYZVRzN1JveDl4MCsrTGZtdXFhZ093RnZ1cngwSzVQcXBBbzFpRndYaFNxNWcxbm9VczRQQmJGY3lsQlNKOUFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mjg1OTQxCWZpbGU6VmVudGljXzAuOS4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjkuMAo1RFAyb25iYmlBeVFJaGR0d21UNTNseW9qOEdjdmZ0MDhCUFBUbHFKQWVYeWsvSjZZR3BYM0NGR0lYQzc1Vm95WWV4LzI3UW00aUVHRW9lbFdteVBEZz09Cg=='
+assert.equal(
+  signedFile(REAL_VERSIONED_SIGNATURE),
+  'Ventic_0.9.0_x64-setup.exe',
+  'what comes after the file name is not part of it',
+)
 assert.equal(signedFile(undefined), null, 'an entry with no signature names no file')
 assert.equal(signedFile('not base64 at all'), null, 'junk is an entry to skip, not a crash')
 

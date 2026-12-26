@@ -59,6 +59,10 @@ interface Manifest {
  *
  *   trusted comment: timestamp:1790007763\tfile:Ventic_0.7.3_x64-setup.exe
  *
+ * Fields are split by tabs, and `file` stopped being the last of them: tauri-cli
+ * 2.13 puts `version:0.9.0` after it. Read to the end of the line, that was part
+ * of the name, nothing matched, and 0.8.5's AppImage could update nobody.
+ *
  * That comment is covered by the signature, so it is not something a corrupt
  * manifest can lie about into a wrong correction — a tampered one simply stops
  * matching. Anything unreadable is not an error here, just an entry this run
@@ -68,7 +72,7 @@ export function signedFile(signature: string | undefined): string | null {
   if (!signature)
     return null
   const text = Buffer.from(signature, 'base64').toString('utf8')
-  return text.match(/^trusted comment:.*\bfile:(.+)$/m)?.[1]?.trim() ?? null
+  return text.match(/^trusted comment:.*\bfile:([^\t\r\n]+)/m)?.[1]?.trim() ?? null
 }
 
 /** Every entry that signs `bundle` — its own key, and the bare alias beside it. */
@@ -122,6 +126,7 @@ if (import.meta.main) {
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Manifest
   const platforms = manifest.platforms ?? {}
   const corrected: string[] = []
+  const lost: string[] = []
 
   for (const sig of present) {
     // `Ventic_0.7.3_x64-setup.exe.sig` is the signature of the asset beside it.
@@ -130,7 +135,7 @@ if (import.meta.main) {
     const entries = entriesFor(platforms, bundle)
 
     if (!entries.length) {
-      console.log(`→ No entry in latest.json points at ${bundle}`)
+      lost.push(bundle)
       continue
     }
 
@@ -140,6 +145,13 @@ if (import.meta.main) {
       platform.signature = signature
       corrected.push(key)
     }
+  }
+
+  // A bundle that was rewritten and signed again, and a manifest that goes on
+  // signing the one it replaced: a release that updates nobody. Never a skip.
+  if (lost.length) {
+    console.error(`\n✗ No entry in latest.json is for ${lost.join(', ')}, so it keeps a signature the updater will refuse.\n`)
+    process.exit(1)
   }
 
   if (!corrected.length)
