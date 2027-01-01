@@ -185,6 +185,38 @@ export function savingProgress(): Saving {
   }
 }
 
+/** What the two below answer: what was asked for, or why not. */
+export interface SharedBackup {
+  /** Where it was written, as a person would look for it. */
+  file?: string
+  text?: string
+  /** `permission` has just been asked for, before Android 10; `missing` is nothing this install can read. */
+  problem?: string
+}
+
+/**
+ * Write the backup into Android's shared Downloads, where uninstalling Ventic
+ * leaves it. The documents folder it goes to everywhere else is the app's own
+ * there, and is deleted with the app.
+ */
+export function shareBackup(text: string): SharedBackup {
+  return JSON.parse(bridge()?.saveBackup?.(text) ?? '{"problem":"unsupported"}') as SharedBackup
+}
+
+/**
+ * Read that file back. `missing` after a reinstall even though it is there:
+ * from Android 10 a file is only readable by the install that wrote it, and the
+ * system's file picker is the way to the rest.
+ */
+export function sharedBackup(): SharedBackup {
+  return JSON.parse(bridge()?.savedBackup?.() ?? '{"problem":"missing"}') as SharedBackup
+}
+
+/** Is there an app on this Android to choose a backup with? A television often has none. */
+export function canPickBackup() {
+  return !!bridge()?.canPickBackup?.()
+}
+
 /**
  * Is this the Android app at all — phone or television? The bridge below is
  * installed by MainActivity before the page loads and by nothing else.
@@ -231,6 +263,9 @@ function bridge() {
       canSave?: () => boolean
       saveToDownloads?: (path: string) => string
       savingProgress?: () => string
+      saveBackup?: (text: string) => string
+      savedBackup?: () => string
+      canPickBackup?: () => boolean
     }
   }).VenticScreen
 }

@@ -2,6 +2,8 @@ package com.ventic.app
 
 import android.Manifest
 import android.app.DownloadManager
+import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -14,19 +16,24 @@ import android.os.Environment
 import android.os.Process
 import android.os.StatFs
 import android.os.storage.StorageManager
+import android.provider.MediaStore
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.RequiresApi
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.OutputStream
 
 class MainActivity : TauriActivity() {
   private var web: WebView? = null
@@ -44,6 +51,12 @@ class MainActivity : TauriActivity() {
 
     /** Google Play, as it records itself against everything it installs. */
     private const val PLAY_STORE = "com.android.vending"
+
+    /** The backup, in the shared Downloads under Ventic/ (`FILE` in pages/settings/account.vue). */
+    private const val BACKUP = "ventic-backup.json"
+
+    /** What a television answers an intent with when it has no app for it: a toast. */
+    private val TV_STUBS = setOf("com.android.tv.frameworkpackagestubs", "com.google.android.tv.frameworkpackagestubs")
   }
 
   /**
@@ -301,6 +314,70 @@ class MainActivity : TauriActivity() {
     for (intent in intents) {
       if (runCatching { startActivity(intent) }.isSuccess) return
     }
+  }
+
+  /**
+   * Write a file into the shared Downloads, under Ventic/, and answer with its
+   * entry there. MediaStore, so API 29 and up, and no permission.
+   *
+   * Written whole or not at all: one that fails halfway takes its half-written
+   * entry with it rather than leaving a broken film in the user's Downloads.
+   * A name already taken comes out as "name (1)", which is Android's doing.
+   */
+  @RequiresApi(Build.VERSION_CODES.Q)
+  private fun shareFile(name: String, write: (OutputStream) -> Unit): Uri {
+    val type = MimeTypeMap.getSingleton()
+      .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
+    val entry = contentResolver.insert(
+      MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+      ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+        put(MediaStore.MediaColumns.MIME_TYPE, type)
+        put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Ventic")
+        // Hidden from other apps until the last byte is in.
+        put(MediaStore.MediaColumns.IS_PENDING, 1)
+      },
+    ) ?: error("MediaStore refused the entry")
+    return runCatching {
+      contentResolver.openOutputStream(entry)!!.use(write)
+      contentResolver.update(entry, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+      entry
+    }.onFailure { runCatching { contentResolver.delete(entry, null, null) } }.getOrThrow()
+  }
+
+  /**
+   * The backups this install has in the shared Downloads, newest first. Only
+   * ever this install's: what one before an uninstall wrote is still there, but
+   * Android no longer says so — see `savedBackup`.
+   */
+  @RequiresApi(Build.VERSION_CODES.Q)
+  private fun backupEntries(): List<Uri> {
+    val entries = mutableListOf<Uri>()
+    contentResolver.query(
+      MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+      arrayOf(MediaStore.MediaColumns._ID),
+      "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?",
+      arrayOf("${Environment.DIRECTORY_DOWNLOADS}/Ventic/", "${BACKUP.substringBefore('.')}%"),
+      "${MediaStore.MediaColumns._ID} DESC",
+    )?.use { rows ->
+      while (rows.moveToNext()) {
+        entries += ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, rows.getLong(0))
+      }
+    }
+    return entries
+  }
+
+  /** The same file before API 29, where shared storage is a path and a permission. */
+  @Suppress("DEPRECATION")
+  private fun backupFile() =
+    File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Ventic/$BACKUP")
+
+  /** That permission, asked for when it is missing. True from API 29, which has no use for it. */
+  private fun mayUseDownloads(): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return true
+    if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) return true
+    runOnUiThread { requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), 0) }
+    return false
   }
 
   inner class Screen {
@@ -658,26 +735,10 @@ class MainActivity : TauriActivity() {
       saveTotal = file.length()
       saveStatus = "copying"
       Thread {
-        val resolver = contentResolver
-        var uri: Uri? = null
         // Wrapped whole, for the reason `probeFileLimit` is: an uncaught
-        // exception on a thread of our own kills the app. A copy that fails
-        // halfway takes its half-written entry with it rather than leaving a
-        // broken film in the user's Downloads.
+        // exception on a thread of our own kills the app.
         saveStatus = runCatching {
-          val type = android.webkit.MimeTypeMap.getSingleton()
-            .getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
-          val values = android.content.ContentValues().apply {
-            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, file.name)
-            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, type)
-            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Ventic")
-            // Hidden from other apps until the last byte is in.
-            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
-          }
-          val target = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: error("MediaStore refused the entry")
-          uri = target
-          resolver.openOutputStream(target)!!.use { out ->
+          shareFile(file.name) { out ->
             file.inputStream().use { input ->
               val buffer = ByteArray(1 shl 20)
               while (true) {
@@ -688,20 +749,92 @@ class MainActivity : TauriActivity() {
               }
             }
           }
-          resolver.update(
-            target,
-            android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) },
-            null,
-            null,
-          )
           "done"
-        }.getOrElse {
-          uri?.let { u -> runCatching { resolver.delete(u, null, null) } }
-          "failed"
-        }
+        }.getOrDefault("failed")
       }.apply { isDaemon = true; name = "ventic-save" }.start()
       return ""
     }
+
+    /**
+     * Keep the backup in the shared Downloads, where an uninstall leaves it.
+     *
+     * The documents folder every other platform uses is, on Android, the app's
+     * own (tauri's PathPlugin answers `getExternalFilesDir`), so it was deleted
+     * with the app: gone at the one moment anybody needs it, and in a folder no
+     * file manager may open before that.
+     *
+     * Answers JSON: `file`, where it went, or `problem` — "permission" before
+     * API 29 when it has just been asked for, or what went wrong. The new one is
+     * whole on the disk before the old one goes, because a box that is out of
+     * space is exactly where this gets pressed.
+     */
+    @JavascriptInterface
+    fun saveBackup(text: String): String {
+      val answer = JSONObject()
+      if (!mayUseDownloads()) return answer.put("problem", "permission").toString()
+      return runCatching {
+        val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+          val old = backupEntries()
+          val entry = shareFile(BACKUP) { it.write(text.toByteArray()) }
+          // The old one's name is free once it is gone, unless a file from
+          // before a reinstall has it, which is not ours to touch.
+          for (uri in old) runCatching { contentResolver.delete(uri, null, null) }
+          if (old.isNotEmpty()) runCatching {
+            contentResolver.update(entry, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, BACKUP) }, null, null)
+          }
+          contentResolver.query(entry, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: BACKUP
+        } else {
+          val file = backupFile()
+          file.parentFile?.mkdirs()
+          val part = File(file.path + ".part")
+          part.writeText(text)
+          check(part.renameTo(file)) { "rename failed" }
+          BACKUP
+        }
+        answer.put("file", "${Environment.DIRECTORY_DOWNLOADS}/Ventic/$name")
+      }.getOrElse { answer.put("problem", it.message ?: it.javaClass.simpleName) }.toString()
+    }
+
+    /**
+     * The backup `saveBackup` left, as JSON: `text`, or `problem` — "missing",
+     * or "permission" as above.
+     *
+     * From API 29 a file belongs to the install that wrote it, so after a
+     * reinstall this says "missing" with the file still there. The page then
+     * asks for it with the system's file picker, which may open anything the
+     * user points at. Before API 29 it is a path like any other.
+     */
+    @JavascriptInterface
+    fun savedBackup(): String {
+      val answer = JSONObject()
+      if (!mayUseDownloads()) return answer.put("problem", "permission").toString()
+      val text = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+          backupEntries().firstOrNull()?.let { uri ->
+            contentResolver.openInputStream(uri)?.use { it.reader().readText() }
+          }
+        } else {
+          backupFile().takeIf { it.isFile }?.readText()
+        }
+      }.getOrNull()
+      return (if (text != null) answer.put("text", text) else answer.put("problem", "missing")).toString()
+    }
+
+    /**
+     * Is there anything on this device to choose the backup with? A phone
+     * always has Android's own picker. A television has whatever file manager
+     * the user installed, and otherwise a stub that says it can't (TV_STUBS).
+     *
+     * Asked about JSON and not any type at all: the photo picker answers that
+     * one, ahead of everything else, and can't open a backup.
+     */
+    @JavascriptInterface
+    fun canPickBackup(): Boolean =
+      packageManager.queryIntentActivities(
+        Intent(Intent.ACTION_GET_CONTENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE),
+        0,
+      ).any { it.activityInfo.packageName !in TV_STUBS }
 
     /** Whether `saveToDownloads` can work on this Android at all, so the page can leave the button out. */
     @JavascriptInterface

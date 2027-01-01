@@ -784,6 +784,17 @@ keeps glued to a box in the page. Targets desktop **and Android TV**.
 - `app/utils/backup.ts` carries every `ventic.` localStorage key by design, so a
   new preference is in the backup the day it's added. A key holding a
   credential must go in its `SECRET` set.
+- **On Android the backup goes in the shared Downloads, and only the install that
+  wrote it may read it back.** Tauri's documents folder there is
+  `getExternalFilesDir`, which an uninstall deletes: until 0.9.0 *Save a backup*
+  before reinstalling lost the backup with the library. `saveBackup` in
+  `MainActivity.kt` writes `Download/Ventic/ventic-backup.json` through MediaStore
+  (a path and `WRITE_EXTERNAL_STORAGE` before Android 10). From Android 10 the
+  file outlives the install but not its ownership, so after a reinstall
+  `savedBackup` answers "missing" and Restore opens a file picker instead. A
+  television has one only if the user installed a file manager: `canPickBackup`
+  asks, and about JSON, since a TV's photo picker claims `*/*` and then can't.
+  `check:android-downloads` holds the seam.
 - **Ko-fi has no read API**, so the supporter list is `supporters.json` at the
   repo root, read live off `raw.githubusercontent` by *Settings → Support*
   (`app/utils/supporters.ts`). Edit that file on GitHub to thank someone — it

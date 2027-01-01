@@ -23,6 +23,9 @@ import { documentDir } from '@tauri-apps/api/path'
  * (`fs:allow-document-*` in the capabilities), it needs no picker a remote
  * can't drive, and a backup is a thing you want the latest of. Add a dialog the
  * day someone wants to keep two.
+ *
+ * Android's documents folder is the app's own and is deleted with it, so there
+ * the file goes in the shared Downloads instead (`shareBackup`).
  */
 const FILE = 'ventic-backup.json'
 const DOCUMENTS = useTauriFsBaseDirectory.Document
@@ -87,6 +90,15 @@ async function save() {
     return
   }
 
+  if (onAndroid()) {
+    const { file, problem } = shareBackup(text)
+    if (file)
+      note.value = $t('Saved to {folder}.', { folder: file })
+    else
+      error.value = problem === 'permission' ? askedForDownloads() : $t('Couldn\'t write the backup: {error}', { error: problem ?? '' })
+    return
+  }
+
   try {
     await useTauriFsWriteTextFile(FILE, text, { baseDir: DOCUMENTS })
     folder.value = await documentDir().catch(() => '')
@@ -95,6 +107,10 @@ async function save() {
   catch (e) {
     error.value = $t('Couldn\'t write the backup: {error}', { error: String(e) })
   }
+}
+
+function askedForDownloads() {
+  return $t('Android needs your permission to use the Downloads folder. Allow it, then try again.')
 }
 
 function stage(text: string) {
@@ -113,20 +129,43 @@ async function restore() {
   note.value = ''
   // Same asymmetry as saving: a browser has no documents folder, so it picks.
   if (!isTauri())
-    return fileInput.value?.click()
+    return pick()
 
+  if (onAndroid()) {
+    const { text, problem } = sharedBackup()
+    if (text)
+      return stage(text)
+    if (problem === 'permission') {
+      error.value = askedForDownloads()
+      return
+    }
+  }
+
+  // On Android this is where 0.9.0 and older left it.
   try {
     stage(await useTauriFsReadTextFile(FILE, { baseDir: DOCUMENTS }))
   }
   catch {
-    error.value = $t('There\'s no {file} in your documents folder. Copy one there and try again.', { file: FILE })
+    // One from before a reinstall is there, but only the system may open it.
+    if (canPickBackup())
+      return pick()
+    error.value = onAndroid()
+      ? $t('There\'s no backup here that Ventic can open. If you saved one before reinstalling, install a file manager app and try again.')
+      : $t('There\'s no {file} in your documents folder. Copy one there and try again.', { file: FILE })
   }
 }
 
+function pick() {
+  pending.value = null
+  fileInput.value?.click()
+}
+
 async function chosen(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
   if (file)
     stage(await file.text())
+  input.value = ''
 }
 
 function apply() {
@@ -284,8 +323,10 @@ function apply() {
         <v-btn :prepend-icon="mdiRestore" variant="text" @click="restore">
           {{ $t('Restore…') }}
         </v-btn>
-        <!-- The browser path, and the only one on a machine with no Tauri
-             around it. Hidden rather than absent so `restore` can click it. -->
+        <!-- The only path on a machine with no Tauri around it, and Android's
+             to a backup this install didn't write. Hidden rather than absent so
+             `pick` can click it. Without the `accept` a television hands this to
+             the photo picker, which can't open one. -->
         <input
           ref="fileInput"
           type="file"
@@ -322,7 +363,10 @@ function apply() {
               {{ $t('Written {at}.', { at: new Date(pending.at).toLocaleString(uiLocale()) }) }}
             </p>
           </v-card-text>
-          <v-card-actions>
+          <v-card-actions class="flex-wrap justify-end">
+            <v-btn v-if="canPickBackup()" variant="text" @click="pick">
+              {{ $t('Choose a file…') }}
+            </v-btn>
             <v-spacer />
             <v-btn variant="text" @click="pending = null">
               {{ $t('Cancel') }}

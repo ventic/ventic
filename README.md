@@ -469,8 +469,10 @@ in this device's `localStorage`. There is no Ventic account and no Ventic server
 
 **A backup file** is what stops that meaning "one cleared webview from gone". *Settings → Account →
 Save a backup* writes `ventic-backup.json` into your documents folder (a browser session downloads
-it instead), and *Restore…* reads it back after showing what it holds. It carries your sources too,
-so restoring changes what the app searches — which is why it asks first. It deliberately leaves out
+it instead, and Android keeps it in `Download/Ventic`, where uninstalling Ventic leaves it), and
+*Restore…* reads it back after showing what it holds. After a reinstall on Android it asks you to
+choose the file, which on a TV takes a file manager app. It carries your sources too, so restoring
+changes what the app searches — which is why it asks first. It deliberately leaves out
 any key holding a credential: a backup is something you copy onto a stick and mail to yourself, and
 a credential in one can't be taken back.
 

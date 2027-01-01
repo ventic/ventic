@@ -237,4 +237,26 @@ for (const state of ['idle', 'copying', 'done', 'failed']) {
 // the path, and the bridge must not hand out anything else on the device.
 assert.ok(/fun saveToDownloads[\s\S]*?ours\.none \{ file\.path\.startsWith\(it\) \}/.test(activity), 'saveToDownloads copies only from the app\'s own folders')
 
+// The backup goes the same way, and for it the folder is the whole point: the
+// documents folder is the app's own on Android and is deleted with it, so a
+// backup there was gone at the one moment it was for.
+const account = readFileSync(new URL('../app/pages/settings/account.vue', import.meta.url), 'utf8')
+for (const method of ['saveBackup', 'savedBackup', 'canPickBackup']) {
+  assert.ok(activity.includes(`fun ${method}(`), `MainActivity answers ${method}()`)
+  assert.ok(platform.includes(`${method}?.(`), `and platform.ts is what calls it`)
+}
+for (const field of ['file', 'text', 'problem'])
+  assert.ok(activity.includes(`answer.put("${field}"`) && new RegExp(`interface SharedBackup[^}]*${field}\\?:`).test(platform), `both sides call it ${field}`)
+assert.ok(activity.includes('"permission"') && account.includes('\'permission\''), 'and a missing permission by one name')
+const named = account.match(/const FILE = '([^']+)'/)?.[1]
+assert.ok(named && activity.includes(`BACKUP = "${named}"`), 'both sides name the backup file the same')
+assert.ok(
+  account.indexOf('shareBackup(text)') > 0 && account.indexOf('shareBackup(text)') < account.indexOf('useTauriFsWriteTextFile(FILE'),
+  'on Android a backup goes to the shared Downloads before the documents folder is thought of',
+)
+assert.ok(
+  /WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/.test(manifest),
+  'and the permission it takes before Android 10 is asked for nowhere else',
+)
+
 console.log('android downloads: ok')

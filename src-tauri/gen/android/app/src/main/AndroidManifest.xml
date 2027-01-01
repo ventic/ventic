@@ -23,6 +23,21 @@
          upload. app/build.gradle.kts holds both values. -->
     <uses-permission android:name="${installPermission}" />
 
+    <!-- The backup goes in the shared Downloads, where an uninstall leaves it.
+         From Android 10 that needs no permission; before it, this one, asked for
+         when a backup is saved or restored (MainActivity's mayUseDownloads). -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+
+    <!-- From Android 11 an app is only told of others it says it will look for:
+         here, something to choose a backup with (MainActivity's canPickBackup). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.GET_CONTENT" />
+            <category android:name="android.intent.category.OPENABLE" />
+            <data android:mimeType="application/json" />
+        </intent>
+    </queries>
+
     <!-- AndroidTV support. Both are `required="false"` on purpose: the same APK
          installs on a phone, and a TV would refuse it if a touchscreen were
          required. -->
